@@ -212,6 +212,7 @@ class RSSDatabase:
                         link TEXT,
                         summary TEXT,
                         entry_timestamp DOUBLE PRECISION,
+                        queued_timestamp DOUBLE PRECISION,
                         sent INTEGER DEFAULT 0,
                         feed_title TEXT,
                         PRIMARY KEY (feed_group, feed_url, entry_id)
@@ -267,6 +268,7 @@ class RSSDatabase:
                         link TEXT,
                         summary TEXT,
                         entry_timestamp REAL,
+                        queued_timestamp REAL,
                         sent INTEGER DEFAULT 0,
                         feed_title TEXT,
                         PRIMARY KEY (feed_group, feed_url, entry_id)
@@ -283,18 +285,40 @@ class RSSDatabase:
     async def add_pending_message(self, feed_group, feed_url, entry_id, content_hash, link_hash, title_hash, title, translated_title, link, summary, timestamp, feed_title):
         if USE_PG:
             async with self.pg_pool.acquire() as conn:
+                queued_timestamp = time.time()
+
                 await conn.execute("""
-                INSERT INTO pending_messages (feed_group, feed_url, entry_id, content_hash, link_hash, title_hash, title, translated_title, link, summary, entry_timestamp, sent, feed_title)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0, $12)
+                INSERT INTO pending_messages (
+                    feed_group, feed_url, entry_id, content_hash, link_hash,
+                    title_hash, title, translated_title, link, summary,
+                    entry_timestamp, queued_timestamp, sent, feed_title
+                )
+                VALUES (
+                    $1, $2, $3, $4, $5,
+                    $6, $7, $8, $9, $10,
+                    $11, $12, 0, $13
+                )
                 ON CONFLICT DO NOTHING
-                """, feed_group, feed_url, entry_id, content_hash, link_hash, title_hash, title, translated_title, link, summary, timestamp, feed_title)
+                """,
+                feed_group, feed_url, entry_id, content_hash, link_hash,
+                title_hash, title, translated_title, link, summary,
+                timestamp, queued_timestamp, feed_title)
         else:
             async with self.conn.cursor() as c:
+                queued_timestamp = time.time()
+
                 await c.execute("""
-                    INSERT OR IGNORE INTO pending_messages
-                    (feed_group, feed_url, entry_id, content_hash, link_hash, title_hash, title, translated_title, link, summary, entry_timestamp, sent, feed_title)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                """, (feed_group, feed_url, entry_id, content_hash, link_hash, title_hash, title, translated_title, link, summary, timestamp, feed_title))
+                    INSERT OR IGNORE INTO pending_messages (
+                        feed_group, feed_url, entry_id, content_hash, link_hash,
+                        title_hash, title, translated_title, link, summary,
+                        entry_timestamp, queued_timestamp, sent, feed_title
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                """, (
+                    feed_group, feed_url, entry_id, content_hash, link_hash,
+                    title_hash, title, translated_title, link, summary,
+                    timestamp, queued_timestamp, feed_title
+                ))
                 await self.conn.commit()
 
     async def get_pending_messages(self, feed_group):
@@ -597,12 +621,12 @@ class RSSDatabase:
                 # 3. 未发送超过3天，强制标记为已发送（记录日志）
                 expired_rows = await conn.fetch(
                     """
-                    SELECT entry_id, feed_url, title, translated_title, link, 
-                           entry_timestamp, feed_title
-                    FROM pending_messages 
-                    WHERE feed_group = $1 
-                    AND sent = 0 
-                    AND entry_timestamp < $2
+                    SELECT entry_id, feed_url, title, translated_title, link,
+                        entry_timestamp, queued_timestamp, feed_title
+                    FROM pending_messages
+                    WHERE feed_group = $1
+                    AND sent = 0
+                    AND queued_timestamp < $2
                     """,
                     feed_group, now - 3 * 86400
                 )
@@ -613,7 +637,7 @@ class RSSDatabase:
                         f"共 {len(expired_rows)} 条超过3天仍未发送成功，强制标记为已发送"
                     )
                     for row in expired_rows:
-                        age_days = (now - row['entry_timestamp']) / 86400
+                        age_days = (now - row['queued_timestamp']) / 86400
                         expired_dt = datetime.fromtimestamp(
                             row['entry_timestamp'], tz=pytz.utc
                         ).strftime('%Y-%m-%d %H:%M:%S')
@@ -629,11 +653,11 @@ class RSSDatabase:
                 
                 await conn.execute(
                     """
-                    UPDATE pending_messages 
-                    SET sent = 1 
-                    WHERE feed_group = $1 
-                    AND sent = 0 
-                    AND entry_timestamp < $2
+                    UPDATE pending_messages
+                    SET sent = 1
+                    WHERE feed_group = $1
+                    AND sent = 0
+                    AND queued_timestamp < $2
                     """,
                     feed_group, now - 3 * 86400
                 )
@@ -695,12 +719,12 @@ class RSSDatabase:
                 # 3. 未发送超过3天，强制标记为已发送（记录日志）
                 await c.execute(
                     """
-                    SELECT entry_id, feed_url, title, translated_title, link, 
-                           entry_timestamp, feed_title
-                    FROM pending_messages 
-                    WHERE feed_group = ? 
-                    AND sent = 0 
-                    AND entry_timestamp < ?
+                    SELECT entry_id, feed_url, title, translated_title, link,
+                        entry_timestamp, queued_timestamp, feed_title
+                    FROM pending_messages
+                    WHERE feed_group = ?
+                    AND sent = 0
+                    AND queued_timestamp < ?
                     """,
                     (feed_group, now - 3 * 86400)
                 )
@@ -712,9 +736,9 @@ class RSSDatabase:
                         f"共 {len(expired_rows)} 条超过3天仍未发送成功，强制标记为已发送"
                     )
                     for row in expired_rows:
-                        (entry_id, feed_url, title, translated_title, 
-                         link, entry_timestamp, feed_title) = row
-                        age_days = (now - entry_timestamp) / 86400
+                        (entry_id, feed_url, title, translated_title,
+                        link, entry_timestamp, queued_timestamp, feed_title) = row
+                        age_days = (now - queued_timestamp) / 86400
                         expired_dt = datetime.fromtimestamp(
                             entry_timestamp, tz=pytz.utc
                         ).strftime('%Y-%m-%d %H:%M:%S')
@@ -730,11 +754,11 @@ class RSSDatabase:
                 
                 await c.execute(
                     """
-                    UPDATE pending_messages 
-                    SET sent = 1 
-                    WHERE feed_group = ? 
-                    AND sent = 0 
-                    AND entry_timestamp < ?
+                    UPDATE pending_messages
+                    SET sent = 1
+                    WHERE feed_group = ?
+                    AND sent = 0
+                    AND queued_timestamp < ?
                     """,
                     (feed_group, now - 3 * 86400)
                 )
