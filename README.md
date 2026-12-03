@@ -82,7 +82,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github
 cd rss
 source rss_venv/bin/activate
 python3 ~/rss/rss.py
-python3 mail.py
+python3 rss.py
 python3 usd.py
 # alpine
 
