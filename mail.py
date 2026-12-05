@@ -22,6 +22,7 @@ import requests
 from alibabacloud_alimt20181012.client import Client as AlimtClient
 from alibabacloud_alimt20181012 import models as alimt_models
 from alibabacloud_tea_openapi import models as open_api_models
+from bs4.element import NavigableString
 
 # PDF 解析白名单：主题含以下任一关键词才解析 PDF
 PDF_SUBJECT_KEYWORDS = ['账单', '信用卡']
@@ -1135,137 +1136,40 @@ class EmailToTelegram:
         if not html or not ENABLE_TRANSLATION:
             return html
 
-        # ============ 1. 保护不该翻译的内容 ============
-        placeholders = {}
-        counter = [0]
+        soup = BeautifulSoup(html, 'html5lib')
 
-        def protect(m):
-            key = f"ZXQPH{counter[0]}ZXQ"
-            placeholders[key] = m.group(0)
-            counter[0] += 1
-            return f"<code>{key}</code>"
+        # 只翻译普通文本节点，不把标签和属性交给翻译服务
+        for text_node in soup.find_all(string=True):
+            original = str(text_node)
 
-        # ===== 1.0 HTML 实体（放最前） =====
-        html = re.sub(r'&(?:[a-zA-Z]+|#\d+|#x[0-9a-fA-F]+);', protect, html)
+            if not original.strip():
+                continue
 
-        # ===== 1.1 绝对可靠：URL / 邮箱 / ID =====
-        html = re.sub(r'(?<!["\'=])https?://[^\s<>"\']+', protect, html)
-        html = re.sub(r'\b[\w.+-]+@[\w-]+\.[\w.-]+\b', protect, html)
-        html = re.sub(r'\bCVE-\d{4}-\d{4,}\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bGHSA-[\w-]+\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b', protect, html)
-        html = re.sub(r'\b[a-f0-9]{64}\b', protect, html)
-        html = re.sub(r'\b[a-f0-9]{40}\b', protect, html)
-        html = re.sub(r'\b[a-f0-9]{32}\b', protect, html)
-        html = re.sub(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b',
-                      protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\b0x[0-9a-fA-F]+\b', protect, html)
+            parent = text_node.parent
+            if parent and parent.name in {'code', 'pre', 'a'}:
+                continue
 
-        # ===== 1.2 包坐标（先于 owner/repo） =====
-        html = re.sub(r'@[\w.-]+/[\w.-]+', protect, html)
-        html = re.sub(r'\b[\w-]+:[\w.-]+:[\w.-]+\b', protect, html)
-        html = re.sub(r'\b[\w.-]+\.[\w-]+::[\w.-]+', protect, html)
+            if self.is_chinese(original):
+                continue
 
-        # ===== 1.3 常见"高可靠"文件名 =====
-        html = re.sub(r'\bSHA256SUMS(?:\.asc)?\b', protect, html)
-        html = re.sub(r'\bCHECKSUMS?\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bCHANGELOG(?:\.md)?\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bREADME(?:\.md)?\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bLICENSE\b', protect, html)
-        html = re.sub(r'\bDockerfile\b', protect, html)
-        html = re.sub(r'\bdocker-compose\.ya?ml\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bMakefile\b', protect, html)
-        html = re.sub(r'\bpackage\.json\b', protect, html)
-        html = re.sub(r'\brequirements\.txt\b', protect, html)
-        html = re.sub(r'\bpyproject\.toml\b', protect, html)
-        html = re.sub(r'\bCargo\.toml\b', protect, html)
-        html = re.sub(r'\bgo\.mod\b', protect, html)
-        html = re.sub(r'\bpom\.xml\b', protect, html)
-        html = re.sub(r'\bbuild\.gradle(?:\.kts)?\b', protect, html)
+            translated = self.translate(original)
+            if translated and translated != original:
+                text_node.replace_with(translated)
 
-        # ===== 1.4 owner/repo =====
-        html = re.sub(r'(?<=[\s>])[\w.-]+/[\w.-]+(?=[\s<])', protect, html)
+        # 翻译后统一修复链接转义
+        for tag in soup.find_all('a', href=True):
+            href = tag['href']
 
-        # ===== 1.5 文件名（带空格 → 普通） =====
-        html = re.sub(
-            r'\b[\w][\w.-]*\s+[A-Z][\w.-]*\.(?:exe|msi|dmg|pkg|rpm|deb|zip|tar\.gz|tgz|AppImage|snap|apk|7z|xz|bz2)\b',
-            protect, html, flags=re.IGNORECASE
-        )
-        html = re.sub(
-            r'\b[\w][\w.-]*\.(?:'
-            r'exe|msi|dmg|pkg|rpm|deb|zip|tar\.gz|tgz|tar|AppImage|snap|apk|7z|xz|bz2|gz|zst'
-            r'|txt|json|ya?ml|toml|ini|cfg|conf|log|md|rst'
-            r'|py|pyi|js|mjs|cjs|ts|tsx|jsx|vue|svelte'
-            r'|go|rs|rb|php|java|kt|kts|scala|swift|c|cc|cpp|cxx|h|hpp|hxx|cs'
-            r'|sh|bash|zsh|fish|ps1|bat|cmd'
-            r'|sql|db|sqlite|sqlite3'
-            r'|png|jpe?g|gif|webp|svg|ico|bmp|tiff?'
-            r'|mp3|mp4|mov|avi|mkv|wav|flac|ogg|webm'
-            r'|pdf|docx?|xlsx?|pptx?'
-            r'|pem|crt|cer|key|pub|asc|sig|gpg'
-            r')\b',
-            protect, html, flags=re.IGNORECASE
-        )
+            while '&amp;' in href:
+                href = href.replace('&amp;', '&')
 
-        # ===== 1.6 版本号 =====
-        html = re.sub(r'\bv\d+\.\d+\.\d+(?:[-+][\w.-]+)?\b', protect, html)
-        html = re.sub(r'\b\d+\.\d+\.\d+(?:[-+][\w.-]+)?\b', protect, html)
+            href = href.replace('&', '&amp;')
+            tag['href'] = href
 
-        # ===== 1.7 commit hash =====
-        html = re.sub(r'\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b', protect, html)
+        if soup.body:
+            return ''.join(str(child) for child in soup.body.children)
 
-        # ===== 1.8 环境变量（必须含下划线，避免误伤 OK/AI/API） =====
-        html = re.sub(r'\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b', protect, html)
-
-        # ===== 1.9 路径 =====
-        html = re.sub(r'(?<![\w:/])/(?:[\w.-]+/)+[\w.-]*', protect, html)
-        html = re.sub(r'\b[a-zA-Z]:\\[^\s<>"\']+', protect, html)
-        html = re.sub(r'\b(?:\.\.?/)(?:[\w.-]+/)*[\w.-]+', protect, html)
-
-        # ===== 1.10 命令行片段（★ 已修复，只匹配命令风格） =====
-        html = re.sub(r'\$ [a-zA-Z][\w./-]*(?:\s+-{1,2}[\w-]+)*', protect, html)
-
-        # ===== 1.11 翻译破坏字符（★ 已去掉 < > 和反引号） =====
-     #   html = re.sub(r"[;_\\$|]", protect, html)
-
-        # ============ 2. 保护换行 ============
-        html = html.replace('\n\n', '<code>ZXQNL2ZXQ</code>')
-        html = html.replace('\n', '<code>ZXQNL1ZXQ</code>')
-
-        # ============ 3. 简化 clean_text ============
-        def clean_text(t):
-            return re.sub(r'-{2,}', '-', t)
-
-        segments = self.split_html_segments(html)
-        result = []
-        for typ, content in segments:
-            if typ == 'tag':
-                result.append(content)
-            else:
-                result.append(clean_text(content))
-        html = ''.join(result)
-
-        # ============ 4. 翻译 ============
-        translated = self.translate(html)
-
-        # ============ 5. 还原占位符（保持原样） ============
-        for key, val in placeholders.items():
-            translated = translated.replace(f"<code>{key}</code>", val)
-            translated = translated.replace(key, val)
-            # 兜底：翻译引擎可能把 <code>ZXQPH0ZXQ</code> 改成 <code="">ZXQPH0ZXQ</code>
-            translated = re.sub(
-                rf'<\s*code\s*[^>]*>\s*{re.escape(key)}\s*<\s*/\s*code\s*>',
-                lambda _m: val,
-                translated
-            )
-
-        # 还原换行
-        translated = translated.replace('<code>ZXQNL2ZXQ</code>', '\n\n')
-        translated = translated.replace('ZXQNL2ZXQ', '\n\n')
-        translated = translated.replace('<code>ZXQNL1ZXQ</code>', '\n')
-        translated = translated.replace('ZXQNL1ZXQ', '\n')
-
-        return translated
+        return str(soup)
     
     def _clean_translate_artifacts(self, text):
         """清理翻译后产生的语言标注括号和 ASS 样式串
@@ -1381,7 +1285,6 @@ class EmailToTelegram:
             subject = self._clean_translate_artifacts(subject)
 
             content = self.translate_html(content)
-            content = self._resanitize_href(content)
             content = self._clean_translate_artifacts(content)
 
 
@@ -1439,18 +1342,36 @@ class EmailToTelegram:
         return success
 
     async def _send_one(self, part, idx, total):
-        """发送单段"""
         vprint("=" * 60)
         vprint(f"📤 发送 {idx}/{total}:")
         vprint(part[:500])
         vprint("=" * 60)
 
         # 兜底：清掉残留的 HTML 注释、空属性标签等 Telegram 不支持的标签
-        part = re.sub(r'<!--.*?-->', '', part, flags=re.DOTALL)      # 删注释
-        part = re.sub(r'<\s*code\s+[^>]*>', '<code>', part)          # <code ...> → <code>
-        part = re.sub(r'<\s*code\s*>\s*<\s*/\s*code\s*>', '', part)  # 删空 <code></code>
+        part = re.sub(r'<!--.*?-->', '', part, flags=re.DOTALL)
+        part = re.sub(r'<\s*code\s+[^>]*>', '<code>', part)
+        part = re.sub(r'<\s*code\s*>\s*<\s*/\s*code\s*>', '', part)
 
-        # 清理后再检查（日志反映真实发送内容）
+        # ★ 在这里保护 @ 和 #
+        soup = BeautifulSoup(part, 'html5lib')
+        for text_node in soup.find_all(string=True):
+            if not text_node.strip():
+                continue
+            if text_node.parent and text_node.parent.name in {'a', 'code', 'pre'}:
+                continue
+            text_node.replace_with(
+                NavigableString(
+                    str(text_node)
+                    .replace('@', '\uFF20')
+                    .replace('#', '\uFF03')
+                )
+            )
+
+        if soup.body:
+            part = ''.join(str(child) for child in soup.body.children)
+        else:
+            part = str(soup)
+
         self._debug_escape(part, f"发送前 {idx}/{total}")
 
         try:
