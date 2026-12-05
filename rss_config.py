@@ -373,7 +373,7 @@ RSS_GROUPS = [ # RSS 组配置列表
             'https://rsshub.app/guancha/headline', # 观察者网 头条
             'https://rsshub.app/guancha', # 观察者网全部
         #    'https://rsshub.app/huanqiu/news/world', # 环球网 国际新闻
-            'https://rsshub.app/huanqiu/news/china', # 环球网 中国新闻
+        #    'https://rsshub.app/huanqiu/news/china', # 环球网 中国新闻
         #    'https://rsshub.app/zaobao/znews/china', # 联合早报 中国
         ],
         "group_key": "THIRD_RSS_FEEDS",
