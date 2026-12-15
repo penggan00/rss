@@ -2,12 +2,10 @@
 import os
 import time
 from datetime import datetime, timedelta
-
 import pytz
 import requests
 from dotenv import load_dotenv
 from lunarcalendar import Converter, Solar
-
 
 load_dotenv()
 
@@ -252,20 +250,20 @@ def get_tomorrow_rain_info():
     rainy_cities = []
 
     rain_keywords = [
-        "雨",
-        "阵雨",
-        "雷雨",
-        "小雨",
-        "中雨",
-        "大雨",
-        "暴雨",
-        "毛毛雨",
-        "冰雹",
-        "rain",
-        "shower",
-        "storm",
-        "drizzle",
-        "thunder",
+        "雨", "阵雨", "雷雨", "小雨", "中雨", "大雨", "毛毛雨",
+        "rain", "shower", "storm", "drizzle", "thunder",
+    ]
+    snow_keywords = [
+        "雪", "小雪", "中雪", "大雪", "阵雪", "雨夹雪",
+        "snow", "sleet",
+    ]
+    severe_keywords = [
+        "冰雹", "暴雪", "暴雨", "大风", "沙尘暴", "沙尘",
+        "道路结冰", "结冰", "冰冻", "霜冻",
+        "大雾", "浓雾", "强浓雾",
+        "台风",
+        "hail", "blizzard", "gale", "sandstorm", "freeze", "frost",
+        "fog", "typhoon",
     ]
 
     for city_name, city_id in get_cities().items():
@@ -296,12 +294,28 @@ def get_tomorrow_rain_info():
                     daily_data.get("textNight", "").lower().strip(),
                 ])
 
-                has_rain = any(
-                    keyword in weather_text
+                is_severe = any(
+                    keyword.lower() in weather_text
+                    for keyword in severe_keywords
+                )
+                is_rain = any(
+                    keyword.lower() in weather_text
                     for keyword in rain_keywords
                 )
+                is_snow = any(
+                    keyword.lower() in weather_text
+                    for keyword in snow_keywords
+                )
 
-                if has_rain:
+                if is_severe:
+                    rainy_cities.append(
+                        f"⚠️ *{city_name}："
+                        f"{daily_data['textDay']}转"
+                        f"{daily_data['textNight']}，"
+                        f"气温 {daily_data['tempMin']}~"
+                        f"{daily_data['tempMax']}℃（异常天气，注意防范）*"
+                    )
+                elif is_rain or is_snow:
                     rainy_cities.append(
                         f"*{city_name}："
                         f"{daily_data['textDay']}转"
