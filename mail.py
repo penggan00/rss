@@ -1303,26 +1303,129 @@ class EmailToTelegram:
 
     # ---------- 发送 ----------
     def split_message(self, text, max_length=3800):
-        """分段发送，按 \n\n 切分"""
-        if len(text) <= max_length:
+        """按换行优先切分 HTML 文本流，并为每段补齐格式标签"""
+        text = re.sub(r'(\n\s*){3,}', '\n\n', text).strip()
+        if not text:
+            return []
+
+        soup = BeautifulSoup(text, 'html5lib')
+        root = soup.body or soup
+        allowed_tags = {'b', 'i', 'u', 's', 'code', 'pre', 'a'}
+
+        # 保存每个可见字符及其所属格式标签
+        stream = []
+        for node in root.find_all(string=True):
+            if not isinstance(node, NavigableString) or node.parent is None:
+                continue
+            if node.__class__.__name__ == 'Comment':
+                continue
+
+            parents = []
+            parent = node.parent
+            while parent is not None and parent is not root:
+                if getattr(parent, 'name', None) in allowed_tags:
+                    href = str(parent.get('href') or '') if parent.name == 'a' else ''
+                    parents.append((parent.name, href))
+                parent = parent.parent
+            parents.reverse()
+
+            for char in str(node):
+                stream.append((char, tuple(parents)))
+
+        if not stream:
             return [text]
-        parts = []
-        while text:
-            if len(text) <= max_length:
-                parts.append(text)
+
+        suffix = '\n\n【消息续接...】'
+        prefix = '【接上条消息】\n'
+        chunks = []
+        start = 0
+
+        while start < len(stream):
+            prefix_length = len(prefix) if chunks else 0
+            remaining = len(stream) - start
+
+            # 剩余内容加前缀可放入一段时，作为最后一段
+            if remaining <= max_length - prefix_length:
+                chunks.append(stream[start:])
                 break
-            pos = text.rfind('\n\n', 0, max_length)
-            if pos == -1:
-                pos = text.rfind('\n', 0, max_length)
-            if pos == -1:
-                pos = text.rfind(' ', 0, max_length)
-            if pos == -1:
-                pos = max_length
-            parts.append(text[:pos])
-            text = text[pos:].lstrip()
-            if text:
-                parts[-1] += "\n\n【消息续接...】"
-                text = "【接上条消息】\n" + text
+
+            # 非最后一段要预留前缀和续接标记
+            available = max_length - prefix_length - len(suffix)
+            if available <= 0:
+                raise ValueError("max_length 太小，无法容纳续接标记")
+
+            end = start + available
+            split_at = -1
+
+            # 优先在双换行后切分
+            for i in range(end - 1, start, -1):
+                if stream[i][0] == '\n' and stream[i - 1][0] == '\n':
+                    split_at = i + 1
+                    break
+
+            # 找不到双换行，再找单换行
+            if split_at == -1:
+                for i in range(end - 1, start, -1):
+                    if stream[i][0] == '\n':
+                        split_at = i + 1
+                        break
+
+            # 换行太靠前或没有换行，就在字符边界切，绝不截断 HTML 标签
+            if split_at == -1 or split_at - start < available * 0.85:
+                split_at = end
+
+            chunks.append(stream[start:split_at])
+            start = split_at
+
+        def escape_text(value):
+            return (
+                value.replace('&', '&amp;')
+                     .replace('<', '&lt;')
+                     .replace('>', '&gt;')
+            )
+
+        def render_chunk(chunk):
+            result = []
+            current_tags = []
+
+            for char, tags in chunk:
+                common = 0
+                while common < len(current_tags) and common < len(tags):
+                    if current_tags[common] != tags[common]:
+                        break
+                    common += 1
+
+                while len(current_tags) > common:
+                    name, _ = current_tags.pop()
+                    result.append(f'</{name}>')
+
+                for name, href in tags[common:]:
+                    if name == 'a' and href:
+                        safe_href = href.replace('&', '&amp;').replace('"', '&quot;')
+                        result.append(f'<a href="{safe_href}">')
+                    else:
+                        result.append(f'<{name}>')
+                    current_tags.append((name, href))
+
+                result.append(escape_text(char))
+
+            while current_tags:
+                name, _ = current_tags.pop()
+                result.append(f'</{name}>')
+
+            return ''.join(result)
+
+        parts = []
+        for i, chunk in enumerate(chunks):
+            part = render_chunk(chunk)
+
+            if i > 0:
+                part = prefix + part
+            if i < len(chunks) - 1:
+                part += suffix
+
+            parts.append(part)
+
         return parts
 
     async def send(self, text):
