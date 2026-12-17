@@ -199,6 +199,8 @@ RSS_GROUPS = [ # RSS 组配置列表
         "urls": [
             'https://rss.nodeseek.com',
             'https://sb.sb/rss.xml',
+            'https://club.fnnas.com/forum.php?mod=rss&fid=4&auth=0',
+            
             
         ],
         "group_key": "FIFTH_RSS_RSS_SAN", 
