@@ -81,6 +81,7 @@ source rss_venv/bin/activate
 python3 ~/rss/rss.py
 python3 mail.py
 python3 usd.py
+python3 cron.py
 # alpine
 
 /root/rss/rss_venv/bin/python /root/rss/rss.py
