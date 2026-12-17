@@ -20,14 +20,9 @@ docker-compose up -d
 systemctl restart docker # 重启 Docker
 ```
 #一键更新
-cd
-~/rss
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github.sh)"
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/rss/main/github.sh)"
 ```
 crontab -e
-24 2 * * * bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github.sh)"
-
 
 (crontab -l 2>/dev/null | grep -v "usd.sh"; echo "10 06 * * * /bin/bash /root/rss/usd.sh > /dev/null 2>&1"; echo "10 16,23 * * 1-5 /bin/bash /root/rss/usd.sh > /dev/null 2>&1") | crontab -
 
