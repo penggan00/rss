@@ -34,13 +34,15 @@ crontab -e
 
 5,15,25,35,45,55 * * * * /root/rss.sh >> /root/rss_cron.log 2>&1
 
-(crontab -l 2>/dev/null; echo "5,15,25,35,45,55 * * * * /bin/bash ~/rss/rss.sh") | crontab -
-(crontab -l 2>/dev/null; echo "*/10 * * * * /bin/bash ~/rss/rss.sh") | crontab -
-(crontab -l 2>/dev/null; echo "*/5 * * * * /bin/bash ~/rss/mail.sh") | crontab -
-(crontab -l 2>/dev/null; echo "24 14 * * * /bin/bash ~/rss/github.sh") | crontab -
-(crontab -l 2>/dev/null; echo "10 06,16,23 * * 1-5 /bin/bash ~/rss/usd.sh") | crontab -
-(crontab -l 2>/dev/null; echo "10 06 * * 6-7 /bin/bash ~/rss/usd.sh") | crontab -
-(crontab -l 2>/dev/null; echo "22 2 * * * /bin/bash ~/rss/rssmail.sh") | crontab -
+(crontab -l 2>/dev/null | grep -v 'rss\.sh'; echo "5,15,25,35,45,55 * * * * /bin/bash ~/rss/rss.sh") | crontab -
+(crontab -l 2>/dev/null | grep -v 'rss\.sh'; echo "*/10 * * * * /bin/bash ~/rss/rss.sh") | crontab -
+
+(crontab -l 2>/dev/null | grep -v 'cron\.sh'; echo "* * * * * /bin/bash ~/rss/cron.sh") | crontab -
+(crontab -l 2>/dev/null | grep -v 'mail\.sh'; echo "*/5 * * * * /bin/bash ~/rss/mail.sh") | crontab -
+(crontab -l 2>/dev/null | grep -v 'github\.sh'; echo "24 14 * * * /bin/bash ~/rss/github.sh") | crontab -
+(crontab -l 2>/dev/null | grep -v 'usd\.sh'; echo "10 06,16,23 * * 1-5 /bin/bash ~/rss/usd.sh") | crontab -
+(crontab -l 2>/dev/null | grep -v 'usd\.sh'; echo "10 06 * * 6-7 /bin/bash ~/rss/usd.sh") | crontab -
+(crontab -l 2>/dev/null | grep -v 'rssmail\.sh'; echo "22 2 * * * /bin/bash ~/rss/rssmail.sh") | crontab -
 # f2g
 crontab -l 2>/dev/null | grep -v -E 'rc-service sing-box|/root/rss/usd.sh|/root/rss/mail.sh|/root/rss/github.sh|/rss/rss.sh' > /tmp/cron_new
 cat >> /tmp/cron_new << 'EOF'
@@ -56,7 +58,7 @@ rm -f /tmp/cron_new
 crontab -l
 
 # SEV00
-(crontab -l 2>/dev/null; echo "0 0 */22 * * /bin/bash /root/rss/ssh.sh") | crontab -
+(crontab -l 2>/dev/null | grep -v 'ssh\.sh'; echo "0 0 */22 * * /bin/bash /root/rss/ssh.sh") | crontab -
 ```
 pip install beautifulsoup4 html5lib html2text md2tgmd python-dotenv requests
 pip install aiosqlite
@@ -88,7 +90,7 @@ python3 usd.py
 
 /root/rss/rss_venv/bin/python /root/rss/rss.py
 /root/rss/rss_venv/bin/python /root/rss/mail.py
-(crontab -l 2>/dev/null; echo "0 18 * * * /root/rss/github.sh >> /root/rss_cron.log 2>&1") | awk '!seen[$0]++' | crontab -
+(crontab -l 2>/dev/null | grep -v 'github\.sh'; echo "0 18 * * * /root/rss/github.sh >> /root/rss_cron.log 2>&1") | awk '!seen[$0]++' | crontab -
 
 chmod +x /root/rss/github.sh && \
 #( crontab -l 2>/dev/null | grep -v '/root/rss/mail.sh'; echo "*/5 * * * * /root/rss/mail.sh >> /root/rss/cron.log 2>&1" ) | crontab - && \

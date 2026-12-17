@@ -62,9 +62,9 @@ RSS_GROUPS = [ # RSS 组配置列表
     {
         "name": "快讯",
         "urls": [
-            'https://rsshub.app/10jqka/realtimenews', #同花顺财经
+           # 'https://rsshub.app/10jqka/realtimenews', #同花顺财经
            # 'https://36kr.com/feed-newsflash',  # 36氪快讯
-            'https://www.chinanews.com.cn/rss/scroll-news.xml', #中新网
+         #   'https://www.chinanews.com.cn/rss/scroll-news.xml', #中新网
         #    'https://36kr.com/feed',  # 36氪综合
             
         ],
@@ -83,7 +83,7 @@ RSS_GROUPS = [ # RSS 组配置列表
     {
         "name": "同花顺",
         "urls": [
-          #  'https://rsshub.app/10jqka/realtimenews', #同花顺财经
+            'https://rsshub.app/10jqka/realtimenews', #同花顺财经
          #   'https://36kr.com/feed-newsflash',  # 36氪快讯
           #  'https://36kr.com/feed',  # 36氪综合
             
@@ -198,6 +198,8 @@ RSS_GROUPS = [ # RSS 组配置列表
         "name": "技术论坛",
         "urls": [
             'https://rss.nodeseek.com',
+            'https://sb.sb/rss.xml',
+            
         ],
         "group_key": "FIFTH_RSS_RSS_SAN", 
         "interval": 240,
