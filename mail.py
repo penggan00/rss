@@ -25,7 +25,7 @@ from alibabacloud_tea_openapi import models as open_api_models
 from bs4.element import NavigableString
 
 # PDF 解析白名单：主题含以下任一关键词才解析 PDF
-PDF_SUBJECT_KEYWORDS = ['账单', '信用卡']
+PDF_SUBJECT_KEYWORDS = ['账单', '中国银行', '建设银行', '工商银行', '信用卡']
 # ============ 路径 ============
 BASE_DIR = Path(__file__).parent.absolute()
 LOG_FILE = BASE_DIR / "mail.log"
