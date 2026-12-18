@@ -55,6 +55,13 @@ DEEPL_API_URL = os.getenv('DEEPL_API_URL', 'https://api-free.deepl.com/v2/transl
 VERBOSE_LOG = True   # ★ 默认开启，不再从 .env 读
 #VERBOSE_LOG = False   # 默认关闭调试输出
 
+EMAIL_RE = re.compile(
+    r"(?<![A-Za-z0-9_.+-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+"
+    r"(?![A-Za-z0-9_.-])"
+)
+
 # ============ 日志 ============
 # ---- 终端 handler：所有级别都显示 ----
 console_handler = logging.StreamHandler(sys.stdout)
@@ -1231,6 +1238,48 @@ class EmailToTelegram:
         text = text.replace('>', '&gt;')
         return text
 
+    def format_email_addresses(self, html):
+        if not html:
+            return html
+
+        soup = BeautifulSoup(html, 'html5lib')
+
+        # 邮件若将邮箱包在链接中，移除链接但保留文字
+        for link in soup.find_all('a'):
+            if EMAIL_RE.search(link.get_text()):
+                link.unwrap()
+
+        for node in list(soup.find_all(string=True)):
+            if node.parent and node.parent.name in {'code', 'pre'}:
+                continue
+
+            text = str(node)
+            matches = list(EMAIL_RE.finditer(text))
+            if not matches:
+                continue
+
+            parts = []
+            last = 0
+            for match in matches:
+                if last < match.start():
+                    parts.append(NavigableString(text[last:match.start()]))
+
+                code = soup.new_tag('code')
+                code.string = match.group()
+                parts.append(code)
+                last = match.end()
+
+            if last < len(text):
+                parts.append(NavigableString(text[last:]))
+
+            for part in parts:
+                node.insert_before(part)
+            node.extract()
+
+        if soup.body:
+            return ''.join(str(child) for child in soup.body.children)
+        return str(soup)
+    
     def build(self, data, msg=None):
         subject = data['subject']
         from_ = data['from']
@@ -1287,6 +1336,8 @@ class EmailToTelegram:
             content = self.translate_html(content)
             content = self._clean_translate_artifacts(content)
 
+        # 正文中的邮箱地址用等宽字体显示，避免被识别为可点击邮箱
+        content = self.format_email_addresses(content)
 
         # 5. 组装
         parts = []
