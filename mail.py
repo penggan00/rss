@@ -469,7 +469,7 @@ class EmailToTelegram:
                     f"[{stage}] ⚠️ <{tag}> 不配对: 开={opens} 闭={closes}"
                 )
 
-    def remove_long_urls(self, html, max_url_length=300):
+    def remove_long_urls(self, html, max_url_length=1500):
         """
         移除 HTML 里的超长 URL：
         - <a href="超长URL">文本</a> → 只保留文本
