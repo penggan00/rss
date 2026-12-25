@@ -1,3 +1,4 @@
+#python3 --version
 #pip freeze
 #source rss_venv/bin/activate
 # 安装依赖

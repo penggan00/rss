@@ -35,7 +35,7 @@ crontab -e
 (crontab -l 2>/dev/null | grep -v 'cron\.sh'; echo "* * * * * /bin/bash ~/rss/cron.sh") | crontab -
 (crontab -l 2>/dev/null | grep -v 'mail\.sh'; echo "*/5 * * * * /bin/bash ~/rss/mail.sh") | crontab -
 (crontab -l 2>/dev/null | grep -v 'github\.sh'; echo "24 14 * * * /bin/bash ~/rss/github.sh") | crontab -
-(crontab -l 2>/dev/null | grep -v 'usd\.sh'; echo "10 06,16,23 * * 1-5 /bin/bash ~/rss/usd.sh") | crontab -
+(crontab -l 2>/dev/null | grep -v 'usd\.sh'; echo "10 06,12,16,23 * * 1-5 /bin/bash ~/rss/usd.sh") | crontab -
 (crontab -l 2>/dev/null | grep -v 'usd\.sh'; echo "10 06 * * 6-7 /bin/bash ~/rss/usd.sh") | crontab -
 (crontab -l 2>/dev/null | grep -v 'rssmail\.sh'; echo "22 2 * * * /bin/bash ~/rss/rssmail.sh") | crontab -
 # f2g
@@ -70,7 +70,7 @@ python3 -m venv rss_venv
 pip install google-generativeai
 # 激活虚拟环境
 source rss_venv/bin/activate
-python3 /root/rss/mail.py
+python3 ~/rss/mail.py
 source rss_venv/bin/activate
 python3 ~/rss/rss.py
 ```
