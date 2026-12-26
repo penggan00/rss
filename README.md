@@ -8,20 +8,34 @@ git clone https://github.com/penggan00/penggan00.github.io.git
 /bin/bash ~/rss/github.sh
 chmod +x ~/rss/github.sh
 
-
 sudo docker-compose pull
 sudo docker-compose down
 docker-compose up -d
-
 systemctl restart docker # 重启 Docker
 
-~/rss/rss_venv/bin/pip install html5lib
 ```
-#一键更新
+# 安装依赖
+python3 -m pip install -r requirements.txt
+# 生成依赖
+pip freeze > requirements.txt
+```
+~/rss/rss_venv/bin/pip install html5lib
+# 创建虚拟环境
+cd ~/rss
+sudo apt update
+sudo apt install python3-venv
+python3 -m venv rss_venv
+# 激活虚拟环境
+source rss_venv/bin/activate
+```
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github.sh)"
+
+~/rss/rss_venv/bin/python ~/rss/rss.py
+~/rss/rss_venv/bin/python ~/rss/mail.py
+~/rss/rss_venv/bin/python ~/rss/usd.py
+
 ```
 crontab -e
-
 (crontab -l 2>/dev/null | grep -v 'rss\.sh'; echo "5,15,25,35,45,55 * * * * /bin/bash ~/rss/rss.sh") | crontab -
 (crontab -l 2>/dev/null | grep -v 'rss\.sh'; echo "*/10 * * * * /bin/bash ~/rss/rss.sh") | crontab -
 
@@ -46,20 +60,6 @@ rm -f /tmp/cron_new
 crontab -l
 
 ```
-# 创建虚拟环境
-sudo apt update
-sudo apt install python3-venv
-python3 -m venv rss_venv
-pip install google-generativeai
-# 激活虚拟环境
-source rss_venv/bin/activate
-```
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github.sh)"
-
-~/rss/rss_venv/bin/python ~/rss/rss.py
-~/rss/rss_venv/bin/python ~/rss/mail.py
-~/rss/rss_venv/bin/python ~/rss/usd.py
-
 # alpine
 (crontab -l 2>/dev/null | grep -v 'github\.sh'; echo "0 18 * * * /root/rss/github.sh >> /root/rss_cron.log 2>&1") | awk '!seen[$0]++' | crontab -
 
@@ -67,14 +67,7 @@ chmod +x /root/rss/github.sh && \
 #( crontab -l 2>/dev/null | grep -v '/root/rss/mail.sh'; echo "*/5 * * * * /root/rss/mail.sh >> /root/rss/cron.log 2>&1" ) | crontab - && \
 #rc-update add crond default 2>/dev/null; rc-service crond start 2>/dev/null; \
 echo "✅ 完成" && crontab -l
-```
-#安装依赖
-python3 -m pip install -r requirements.txt
-```
-```
-# 生成依赖
-pip freeze > requirements.txt
-```
+
 ```
 # 退出虚拟环境
 deactivate

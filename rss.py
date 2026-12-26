@@ -1,5 +1,4 @@
-#source rss_venv/bin/activate
-#pip install aiohttp pytz aiosqlite python-dotenv feedparser python-telegram-bot tenacity md2tgmd langdetect
+# "$HOME/rss/rss_venv/bin/python" -m pip install aiohttp pytz aiosqlite python-dotenv feedparser python-telegram-bot tenacity md2tgmd langdetect alibabacloud_alimt20181012 alibabacloud_tea_openapi
 import asyncio
 import aiohttp
 import logging

@@ -1,4 +1,4 @@
-# pip install requests python-dotenv pytz lunarcalendar
+# "$HOME/rss/rss_venv/bin/python" -m pip install requests python-dotenv pytz lunarcalendar
 import os
 import time
 from datetime import datetime, timedelta
