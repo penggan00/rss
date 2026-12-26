@@ -20,7 +20,7 @@ from datetime import datetime
 from dotenv import load_dotenv
 from feedparser import parse
 from telegram import Bot
-from telegram.error import BadRequest
+from telegram.error import BadRequest, NetworkError
 from urllib.parse import urlparse
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 from md2tgmd import escape
@@ -340,21 +340,27 @@ class RSSDatabase:
                 rows = await c.fetchall()
                 return [dict(zip(keys, row)) for row in rows]
 
-    async def mark_pending_as_sent(self, feed_group, ids):
-        if not ids:
+    async def mark_pending_as_sent(self, feed_group, feed_entry_ids):
+        if not feed_entry_ids:
             return
         if USE_PG:
             async with self.pg_pool.acquire() as conn:
                 await conn.executemany("""
                     UPDATE pending_messages SET sent=1
-                    WHERE feed_group=$1 AND entry_id=$2
-                """, [(feed_group, eid) for eid in ids])
+                    WHERE feed_group=$1 AND feed_url=$2 AND entry_id=$3
+                """, [
+                    (feed_group, feed_url, entry_id)
+                    for feed_url, entry_id in feed_entry_ids
+                ])
         else:
             async with self.conn.cursor() as c:
                 await c.executemany("""
                     UPDATE pending_messages SET sent=1
-                    WHERE feed_group=? AND entry_id=?
-                """, [(feed_group, eid) for eid in ids])
+                    WHERE feed_group=? AND feed_url=? AND entry_id=?
+                """, [
+                    (feed_group, feed_url, entry_id)
+                    for feed_url, entry_id in feed_entry_ids
+                ])
                 await self.conn.commit()
 
     async def get_last_batch_sent_time(self, feed_group):
@@ -617,7 +623,7 @@ class RSSDatabase:
                     feed_group
                 )
 
-                # 3. 未发送超过3天，强制标记为已发送（记录日志）
+                # 3. 删除超过3天仍未发送的记录，避免失败消息无限积压
                 expired_rows = await conn.fetch(
                     """
                     SELECT entry_id, feed_url, title, translated_title, link,
@@ -633,7 +639,7 @@ class RSSDatabase:
                 if expired_rows:
                     logger.warning(
                         f"🗑️ [清理过期未发送] 组={feed_group} | "
-                        f"共 {len(expired_rows)} 条超过3天仍未发送成功，强制标记为已发送"
+                        f"共 {len(expired_rows)} 条超过3天仍未发送成功，将删除"
                     )
                     for row in expired_rows:
                         age_days = (now - row['queued_timestamp']) / 86400
@@ -652,8 +658,7 @@ class RSSDatabase:
                 
                 await conn.execute(
                     """
-                    UPDATE pending_messages
-                    SET sent = 1
+                    DELETE FROM pending_messages
                     WHERE feed_group = $1
                     AND sent = 0
                     AND queued_timestamp < $2
@@ -715,7 +720,7 @@ class RSSDatabase:
                     (feed_group,)
                 )
 
-                # 3. 未发送超过3天，强制标记为已发送（记录日志）
+                # 3. 删除超过3天仍未发送的记录，避免失败消息无限积压
                 await c.execute(
                     """
                     SELECT entry_id, feed_url, title, translated_title, link,
@@ -732,7 +737,7 @@ class RSSDatabase:
                 if expired_rows:
                     logger.warning(
                         f"🗑️ [清理过期未发送] 组={feed_group} | "
-                        f"共 {len(expired_rows)} 条超过3天仍未发送成功，强制标记为已发送"
+                        f"共 {len(expired_rows)} 条超过3天仍未发送成功，将删除"
                     )
                     for row in expired_rows:
                         (entry_id, feed_url, title, translated_title,
@@ -753,8 +758,7 @@ class RSSDatabase:
                 
                 await c.execute(
                     """
-                    UPDATE pending_messages
-                    SET sent = 1
+                    DELETE FROM pending_messages
                     WHERE feed_group = ?
                     AND sent = 0
                     AND queued_timestamp < ?
@@ -913,10 +917,20 @@ def get_entry_timestamp(entry):
     return dt
 
 @retry(
-    stop=stop_after_attempt(2),
+    stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=5, max=30),
-    retry=retry_if_exception_type((aiohttp.ClientError, asyncio.TimeoutError)),
+    retry=retry_if_exception_type(
+        (aiohttp.ClientError, asyncio.TimeoutError, NetworkError)
+    ),
 )
+async def _send_telegram_chunk(bot, chat_id, chunk, disable_web_page_preview):
+    await bot.send_message(
+        chat_id=chat_id,
+        text=chunk,
+        parse_mode="MarkdownV2",
+        disable_web_page_preview=disable_web_page_preview,
+    )
+
 
 async def send_single_message(bot, chat_id, text, disable_web_page_preview=False):
     """
@@ -934,40 +948,19 @@ async def send_single_message(bot, chat_id, text, disable_web_page_preview=False
 
     for chunk in chunks:
         try:
-            # 优先使用 MarkdownV2 格式发送
-            await bot.send_message(
-                chat_id=chat_id,
-                text=chunk,
-                parse_mode="MarkdownV2",
-                disable_web_page_preview=disable_web_page_preview,
+            await _send_telegram_chunk(
+                bot, chat_id, chunk, disable_web_page_preview
             )
         except BadRequest as e:
             # MarkdownV2 解析失败时，降级为纯文本重发
             if "parse entities" in str(e).lower() or "can't parse" in str(e).lower():
-                try:
-                    await bot.send_message(
-                        chat_id=chat_id,
-                        text=chunk,
-                        disable_web_page_preview=disable_web_page_preview,
-                    )
-                except Exception as fallback_error:
-                    logger.error(
-                        "纯文本降级发送失败，chat_id=%s，错误：%s",
-                        chat_id,
-                        fallback_error,
-                    )
-            else:
-                logger.error(
-                    "消息发送失败，chat_id=%s，错误：%s",
-                    chat_id,
-                    e,
+                await bot.send_message(
+                    chat_id=chat_id,
+                    text=chunk,
+                    disable_web_page_preview=disable_web_page_preview,
                 )
-        except Exception as e:
-            logger.error(
-                "消息发送异常，chat_id=%s，错误：%s",
-                chat_id,
-                e,
-            )
+            else:
+                raise
 
 
 @retry(
@@ -1462,6 +1455,7 @@ async def send_single_messages_separately(bot, chat_id, messages_data, processor
             await asyncio.sleep(0.5)
         except Exception as e:
             logger.error(f"发送单条消息失败: {e}")
+            break
     
     return sent_count
 async def _format_batch_message(header, messages, processor):
@@ -1531,6 +1525,7 @@ async def send_batch_messages(bot, chat_id, message_content, disable_web_page_pr
                         await asyncio.sleep(1)  # 避免发送过快
                 except Exception as e:
                     logger.error(f"发送分段消息失败: {e}")
+                    raise
     else:  # 单条消息
         await send_single_message(
             bot, chat_id, message_content,
@@ -1547,9 +1542,6 @@ async def process_batch_send(group, db: RSSDatabase):
     if not batch_interval:
         return
     
-    MAX_RETRY_COUNT = 3
-    timeout_seconds = batch_interval * MAX_RETRY_COUNT
-    
     now = datetime.now(pytz.utc).timestamp()
     last_batch_sent = await db.get_last_batch_sent_time(group_key)
     if now - last_batch_sent < batch_interval:
@@ -1560,16 +1552,13 @@ async def process_batch_send(group, db: RSSDatabase):
         await db.save_last_batch_sent_time(group_key, now)
         return
 
-    timeout_cutoff = now - timeout_seconds
-
     # 按 feed_url 分组消息
     feed_url_to_msgs = defaultdict(list)
     for row in pending:
         feed_url_to_msgs[row["feed_url"]].append(row)
 
     bot = Bot(token=bot_token)
-    sent_entry_ids = []
-    force_sent_entry_ids = []
+    sent_feed_entry_ids = []
 
     for feed_url, msgs in feed_url_to_msgs.items():
         feed_title = (msgs[0].get("feed_title") or group.get("name") or feed_url)
@@ -1597,7 +1586,9 @@ async def process_batch_send(group, db: RSSDatabase):
                     disable_web_page_preview=not processor.get("preview", True)
                 )
                 # ✅ 发送成功 → 记录
-                sent_entry_ids.extend([row["entry_id"] for row in msgs])
+                sent_feed_entry_ids.extend(
+                    (row["feed_url"], row["entry_id"]) for row in msgs
+                )
                 
                 # ✅ 关键改动：发送成功后，批量写入 rss_status
                 records = [
@@ -1614,30 +1605,12 @@ async def process_batch_send(group, db: RSSDatabase):
                 exc_info=True
             )
             
-            for row in msgs:
-                if row["entry_timestamp"] < timeout_cutoff:
-                    force_sent_entry_ids.append(row["entry_id"])
-                    age_hours = (now - row["entry_timestamp"]) / 3600
-                    pub_dt = datetime.fromtimestamp(
-                        row["entry_timestamp"], tz=pytz.utc
-                    ).strftime('%Y-%m-%d %H:%M:%S')
-                    logger.warning(
-                        f"   ❌ 发送失败(批量) | 组={group_key} | "
-                        f"源={row.get('feed_title') or feed_url} | "
-                        f"标题={row.get('translated_title') or row.get('title')} | "
-                        f"链接={row.get('link')} | "
-                        f"发布时间={pub_dt} (UTC) | "
-                        f"滞留={age_hours:.1f}小时 | "
-                        f"entry_id={row['entry_id'][:40]}"
-                    )
+            # Keep failed messages pending; cleanup_history deletes them after
+            # three days based on queued_timestamp.
     
     # 标记成功发送的
-    if sent_entry_ids:
-        await db.mark_pending_as_sent(group_key, sent_entry_ids)
-    
-    # 标记强制放弃的
-    if force_sent_entry_ids:
-        await db.mark_pending_as_sent(group_key, force_sent_entry_ids)
+    if sent_feed_entry_ids:
+        await db.mark_pending_as_sent(group_key, sent_feed_entry_ids)
     
     await db.save_last_batch_sent_time(group_key, now)
         
