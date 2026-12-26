@@ -46,13 +46,13 @@ crontab -e
 (crontab -l 2>/dev/null | grep -v 'usd\.sh'; echo "10 06 * * 6-7 /bin/bash ~/rss/usd.sh") | crontab -
 (crontab -l 2>/dev/null | grep -v 'rssmail\.sh'; echo "22 2 * * * /bin/bash ~/rss/rssmail.sh") | crontab -
 # f2g
-crontab -l 2>/dev/null | grep -v -E 'rc-service sing-box|/root/rss/usd.sh|/root/rss/mail.sh|/root/rss/github.sh|/rss/rss.sh' > /tmp/cron_new
+crontab -l 2>/dev/null | grep -v -E 'rc-service sing-box|~/rss/usd.sh|~/rss/mail.sh|~/rss/github.sh|/rss/rss.sh' > /tmp/cron_new
 cat >> /tmp/cron_new << 'EOF'
 0 5 * * * /sbin/rc-service sing-box restart
-10 06 * * * /bin/bash /root/rss/usd.sh
-10 16,23 * * 1-5 /bin/bash /root/rss/usd.sh
-*/5 * * * * /root/rss/mail.sh
-0 18 * * * /root/rss/github.sh
+10 06 * * * /bin/bash ~/rss/usd.sh
+10 16,23 * * 1-5 /bin/bash ~/rss/usd.sh
+*/5 * * * * /bin/bash ~/rss/mail.sh
+0 18 * * * /bin/bash ~/rss/github.sh
 5,15,25,35,45,55 * * * * /bin/bash ~/rss/rss.sh
 EOF
 crontab /tmp/cron_new
@@ -61,10 +61,10 @@ crontab -l
 
 ```
 # alpine
-(crontab -l 2>/dev/null | grep -v 'github\.sh'; echo "0 18 * * * /root/rss/github.sh >> /root/rss_cron.log 2>&1") | awk '!seen[$0]++' | crontab -
+(crontab -l 2>/dev/null | grep -v 'github\.sh'; echo "0 18 * * * /bin/bash ~/rss/github.sh >> ~/rss_cron.log 2>&1") | awk '!seen[$0]++' | crontab -
 
-chmod +x /root/rss/github.sh && \
-#( crontab -l 2>/dev/null | grep -v '/root/rss/mail.sh'; echo "*/5 * * * * /root/rss/mail.sh >> /root/rss/cron.log 2>&1" ) | crontab - && \
+chmod +x ~/rss/github.sh && \
+#( crontab -l 2>/dev/null | grep -v '~/rss/mail.sh'; echo "*/5 * * * * ~/rss/mail.sh >> ~/rss/cron.log 2>&1" ) | crontab - && \
 #rc-update add crond default 2>/dev/null; rc-service crond start 2>/dev/null; \
 echo "✅ 完成" && crontab -l
 
