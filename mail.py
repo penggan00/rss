@@ -1,4 +1,4 @@
-# pip install beautifulsoup4 html5lib requests pdfplumber python-dotenv python-telegram-bot
+# "$HOME/rss/rss_venv/bin/python" -m pip install html5lib beautifulsoup4 requests pdfplumber python-dotenv python-telegram-bot alibabacloud_alimt20181012 alibabacloud_tea_openapi
 import re
 import imaplib
 import email

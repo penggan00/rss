@@ -1,33 +1,26 @@
-```
+
 mkdir ~/rss
 git clone https://github.com/penggan00/rss.git
 git clone https://github.com/DIYgod/RSSHub.git
-git@github.com:DIYgod/RSSHub.git
+git clone https://github.com/penggan00/penggan00.github.io.git
+
 # 
 /bin/bash ~/rss/github.sh
 chmod +x ~/rss/github.sh
-```
-```
-docker pull penggan0/rss-full:latest
-```
-```
-docker pull penggan0/rss-full-alpine:latest
-```
+
+
 sudo docker-compose pull
 sudo docker-compose down
 docker-compose up -d
 
 systemctl restart docker # 重启 Docker
+
+~/rss/rss_venv/bin/pip install html5lib
 ```
 #一键更新
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github.sh)"
 ```
 crontab -e
-
-(crontab -l 2>/dev/null | grep -v "usd.sh"; echo "10 06 * * * /bin/bash /root/rss/usd.sh > /dev/null 2>&1"; echo "10 16,23 * * 1-5 /bin/bash /root/rss/usd.sh > /dev/null 2>&1") | crontab -
-
-
-5,15,25,35,45,55 * * * * /root/rss.sh >> /root/rss_cron.log 2>&1
 
 (crontab -l 2>/dev/null | grep -v 'rss\.sh'; echo "5,15,25,35,45,55 * * * * /bin/bash ~/rss/rss.sh") | crontab -
 (crontab -l 2>/dev/null | grep -v 'rss\.sh'; echo "*/10 * * * * /bin/bash ~/rss/rss.sh") | crontab -
@@ -52,16 +45,6 @@ crontab /tmp/cron_new
 rm -f /tmp/cron_new
 crontab -l
 
-# SEV00
-(crontab -l 2>/dev/null | grep -v 'ssh\.sh'; echo "0 0 */22 * * /bin/bash /root/rss/ssh.sh") | crontab -
-```
-pip install beautifulsoup4 html5lib html2text md2tgmd python-dotenv requests
-pip install aiosqlite
-pip install langdetect
-apt install python3-venv
-pip install html2text
-pip install frontend
-```
 ```
 # 创建虚拟环境
 sudo apt update
@@ -70,22 +53,14 @@ python3 -m venv rss_venv
 pip install google-generativeai
 # 激活虚拟环境
 source rss_venv/bin/activate
-python3 ~/rss/mail.py
-source rss_venv/bin/activate
-python3 ~/rss/rss.py
 ```
-python3 usd.py
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github.sh)"
-cd rss
-source rss_venv/bin/activate
-python3 ~/rss/rss.py
-python3 mail.py
-python3 usd.py
-python3 cron.py
-# alpine
 
-/root/rss/rss_venv/bin/python /root/rss/rss.py
-/root/rss/rss_venv/bin/python /root/rss/mail.py
+~/rss/rss_venv/bin/python ~/rss/rss.py
+~/rss/rss_venv/bin/python ~/rss/mail.py
+~/rss/rss_venv/bin/python ~/rss/usd.py
+
+# alpine
 (crontab -l 2>/dev/null | grep -v 'github\.sh'; echo "0 18 * * * /root/rss/github.sh >> /root/rss_cron.log 2>&1") | awk '!seen[$0]++' | crontab -
 
 chmod +x /root/rss/github.sh && \

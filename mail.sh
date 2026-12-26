@@ -7,6 +7,6 @@ fi
 
 sleep 1
 
-nohup /root/rss/rss_venv/bin/python /root/rss/mail.py > /dev/null 2>&1 &
+nohup ~/rss/rss_venv/bin/python ~/rss/mail.py > /dev/null 2>&1 &
 
 echo "脚本执行成功"
