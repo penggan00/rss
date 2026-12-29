@@ -1568,12 +1568,7 @@ async def cleanup_task(
 # 主函数
 # ============================================================
 
-def main():
-    """主函数。"""
-
-    if not validate_config():
-        return
-
+def create_application() -> Application:
     # ========================================================
     # 初始化 Telegram Application
     # ========================================================
@@ -1660,6 +1655,17 @@ def main():
         interval=3600,
         first=10
     )
+
+    return application
+
+
+def main():
+    """主函数。"""
+
+    if not validate_config():
+        return
+
+    application = create_application()
 
     # ========================================================
     # 启动

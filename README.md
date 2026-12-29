@@ -33,6 +33,8 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github
 ~/rss/rss_venv/bin/python ~/rss/rss.py
 ~/rss/rss_venv/bin/python ~/rss/mail.py
 ~/rss/rss_venv/bin/python ~/rss/usd.py
+~/rss/rss_venv/bin/python ~/rss/run_bots.py  # 同时启动 gpt.py 和 qq.py 两个 Telegram 机器人
+# run_bots.py 所用虚拟环境需要同时安装 gpt.py 和 qq.py 的依赖
 
 ```
 crontab -e

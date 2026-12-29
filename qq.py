@@ -5,7 +5,6 @@ import re
 import json
 import uuid
 import asyncio
-import signal
 import hashlib
 import psutil
 import time
@@ -526,27 +525,22 @@ async def shutdown(application):
 # ============================================================
 # 主函数
 # ============================================================
+def create_application() -> Application:
+    application = Application.builder().token(config.TELEGRAM_TOKEN).build()
+
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
+    application.add_handler(CommandHandler("htop", htop_command))
+    application.add_handler(CommandHandler("cmd", cmd_command))
+
+    application.post_init = startup
+    application.post_shutdown = shutdown
+
+    return application
+
+
 def main():
     try:
-        application = Application.builder().token(config.TELEGRAM_TOKEN).build()
-
-        application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
-        application.add_handler(CommandHandler("htop", htop_command))
-        application.add_handler(CommandHandler("cmd", cmd_command))
-
-        application.post_init = startup
-        application.post_shutdown = shutdown
-
-        def _signal_handler(signum, frame):
-            logger.info(f"Received signal {signum}, shutting down gracefully...")
-            if application.updater and application.updater.running:
-                application.updater.stop()
-            if application.running:
-                application.stop_running()
-
-        signal.signal(signal.SIGINT, _signal_handler)
-        signal.signal(signal.SIGTERM, _signal_handler)
-
+        application = create_application()
         logger.info("Bot is starting...")
         application.run_polling()
 
