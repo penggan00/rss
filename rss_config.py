@@ -414,8 +414,8 @@ RSS_GROUPS = [ # RSS 组配置列表
             "header_template": "📢 _{source}_\n",  # 新增标题模板 ★
             "templates": {  # 改为 templates（复数），支持多种模板
           #      "normal": "{subject}\n[more]({url})",  # 普通模板
-                "normal": "*{subject}*\n[more]({url})",  # 普通模板
-                "highlight": "*{subject}*\n[more]({url})"  # 加粗模板
+                "normal": "*{subject}*\n{summary}\n[more]({url})",  # 普通模板
+                "highlight": "*{subject}*\n{summary}\n[more]({url})"  # 加粗模板
             },
             "filter": {
                 "enable": True,     # 过滤开关     False: 关闭 / True: 开启
