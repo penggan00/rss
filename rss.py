@@ -15,6 +15,7 @@ import sys
 import json
 import uuid
 import html
+from html.parser import HTMLParser
 from pathlib import Path
 from datetime import datetime
 from dotenv import load_dotenv
@@ -854,17 +855,196 @@ def remove_html_tags(text):
  #   text = text.replace('.', '.\u200c')
     return text
 
+
+class SummaryHTMLParser(HTMLParser):
+    """保留摘要中的段落、换行、链接及常用文本格式。"""
+
+    BLOCK_TAGS = {
+        "address", "article", "aside", "blockquote", "div", "footer",
+        "h1", "h2", "h3", "h4", "h5", "h6", "header", "main", "nav",
+        "p", "section", "table", "tr",
+    }
+    HIDDEN_TAGS = {"script", "style", "template", "noscript"}
+
+    def __init__(self, markdown=True):
+        super().__init__(convert_charrefs=True)
+        self.markdown = markdown
+        self.parts = []
+        self.hidden_depth = 0
+        self.link_urls = []
+        self.pre_depth = 0
+
+    def append(self, value):
+        if value and not self.hidden_depth:
+            self.parts.append(value)
+
+    def add_block_break(self):
+        if not self.hidden_depth:
+            text = "".join(self.parts)
+            if text and not text.endswith("\n"):
+                self.append("\n")
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag in self.HIDDEN_TAGS:
+            self.hidden_depth += 1
+            return
+        if self.hidden_depth:
+            return
+
+        if tag == "br":
+            self.append("\n")
+        elif tag in self.BLOCK_TAGS:
+            self.add_block_break()
+            if tag == "li":
+                self.append("• ")
+        elif tag == "li":
+            self.append("\n• ")
+        elif tag == "td" or tag == "th":
+            if self.parts and "".join(self.parts[-2:]).strip():
+                self.append(" | ")
+        elif tag == "pre":
+            self.pre_depth += 1
+            self.add_block_break()
+        elif tag == "a":
+            href = dict(attrs).get("href", "").strip()
+            self.link_urls.append(href)
+            if self.markdown:
+                self.append("[")
+        elif tag in ("b", "strong") and self.markdown:
+            self.append("**")
+        elif tag in ("i", "em") and self.markdown:
+            self.append("_")
+        elif tag == "code" and self.markdown:
+            self.append("`")
+        elif tag == "img" and self.markdown:
+            attrs_dict = dict(attrs)
+            alt = attrs_dict.get("alt", "").strip()
+            src = attrs_dict.get("src", "").strip()
+            if alt and src:
+                self.append(f"[{alt}]({src})")
+            elif alt:
+                self.append(alt)
+            elif src:
+                self.append(src)
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in self.HIDDEN_TAGS:
+            if self.hidden_depth:
+                self.hidden_depth -= 1
+            return
+        if self.hidden_depth:
+            return
+
+        if tag == "pre":
+            self.pre_depth = max(0, self.pre_depth - 1)
+            self.add_block_break()
+        elif tag == "a":
+            if self.markdown:
+                href = self.link_urls.pop() if self.link_urls else ""
+                self.append(f"]({href})" if href else "]")
+        elif tag in ("b", "strong") and self.markdown:
+            self.append("**")
+        elif tag in ("i", "em") and self.markdown:
+            self.append("_")
+        elif tag == "code" and self.markdown:
+            self.append("`")
+        elif tag in self.BLOCK_TAGS:
+            self.add_block_break()
+
+    def handle_data(self, data):
+        if self.hidden_depth:
+            return
+        data = data.replace("\xa0", " ")
+        if not self.pre_depth:
+            data = re.sub(r"\s+", " ", data)
+        self.append(data)
+
+    def get_result(self):
+        text = "".join(self.parts).replace("\r\n", "\n").replace("\r", "\n")
+        text = re.sub(r"[ \t]+\n", "\n", text)
+        text = re.sub(r"\n[ \t]+", "\n", text)
+        text = re.sub(r" *\n *", "\n", text)
+        text = re.sub(r"\n{3,}", "\n\n", text)
+
+        lines = []
+        for line in text.split("\n"):
+            line = re.sub(r" {2,}", " ", line).strip()
+            lines.append(line)
+        return "\n".join(lines).strip()
+
+
+def clean_summary(text, markdown=True):
+    """清理摘要：保留段落、换行、链接及常用格式，不清理标题。"""
+    if not text:
+        return ""
+    parser = SummaryHTMLParser(markdown=markdown)
+    try:
+        parser.feed(str(text))
+        parser.close()
+    except Exception:
+        text = html.unescape(str(text))
+        text = re.sub(r"<[^>]+>", "", text)
+        text = text.strip()
+        if markdown:
+            return escape(prevent_telegram_commands(text))
+        return text
+
+    cleaned = parser.get_result()
+    if not markdown:
+        return cleaned
+
+    # 单独保护链接，避免 md2tgmd 对整个字符串转义时误转义链接的 []()。
+    links = {}
+    counter = [0]
+
+    def protect_link(match):
+        key = f"⟦SUMMARYLINK{counter[0]}⟧"
+        links[key] = (match.group(1), match.group(2))
+        counter[0] += 1
+        return key
+
+    cleaned = re.sub(
+        r'\[([^\]]*)\]\(((?:[^()\s]+|\([^()\s]*\))*)\)',
+        protect_link,
+        cleaned,
+    )
+    cleaned = escape(prevent_telegram_commands(cleaned))
+
+    for key, (label, url) in links.items():
+        safe_label = escape(prevent_telegram_commands(label))
+        safe_url = escape(prevent_telegram_commands(url))
+        cleaned = cleaned.replace(key, f"[{safe_label}]({safe_url})")
+    return cleaned
+
 def prevent_telegram_commands(text):
     """
     防止 Telegram 把 "/mo"、"/3m" 等误识别为 Bot 命令。
     在斜杠后插入零宽空格 U+200B，视觉上无变化，但会打断命令识别。
     规则：斜杠前面不是字母/数字，且斜杠后面是字母/数字。
-    避免破坏 URL（如 https://）。
+    先保护 URL，避免 https:// 等被误处理。
     """
     if not text:
         return text
+
+    placeholders = {}
+    counter = [0]
+
+    def protect_url(match):
+        key = f"⟦URL{counter[0]}⟧"
+        placeholders[key] = match.group(0)
+        counter[0] += 1
+        return key
+
+    text = re.sub(r'https?://[^\s<>"\']+', protect_url, text)
+
     ZWSP = '\u200b'  # 真正的零宽空格字符
-    return re.sub(r'(?<![A-Za-z0-9])/([A-Za-z0-9])', '/' + ZWSP + r'\1', text)
+    text = re.sub(r'(?<![A-Za-z0-9])/([A-Za-z0-9])', '/' + ZWSP + r'\1', text)
+
+    for key, url in placeholders.items():
+        text = text.replace(key, url)
+    return text
 
 def get_entry_identifier(entry):
     if hasattr(entry, 'guid') and entry.guid:
@@ -1310,7 +1490,7 @@ async def generate_group_message(feed_data, entries, processor):
                 has_keyword_in_summary = False
                 if highlight_scope == "all":
                     raw_summary = getattr(entry, "summary", "") or ""
-                    summary_text = remove_html_tags(raw_summary).lower()
+                    summary_text = clean_summary(raw_summary, markdown=False).lower()
                     has_keyword_in_summary = any(keyword.lower() in summary_text for keyword in highlight_keywords)
                 
                 # 如果标题或摘要（根据scope）包含关键词，使用加粗模板
@@ -1334,11 +1514,7 @@ async def generate_group_message(feed_data, entries, processor):
             # 检查模板是否需要summary字段
             if "{summary}" in selected_template:
                 raw_summary = getattr(entry, "summary", "") or ""
-                cleaned_summary = remove_html_tags(raw_summary)
-                cleaned_summary = cleaned_summary.replace('.', '.\u200c')
-                cleaned_summary = prevent_telegram_commands(cleaned_summary)  # ✅ 新增
-                safe_summary = escape(cleaned_summary)
-                format_kwargs["summary"] = safe_summary
+                format_kwargs["summary"] = clean_summary(raw_summary, markdown=True)
             
             # 使用选择的模板生成消息
             message = selected_template.format(**format_kwargs)
@@ -1400,7 +1576,7 @@ async def generate_single_messages(feed_data, entries, processor):
                 has_keyword_in_summary = False
                 if highlight_scope == "all":
                     raw_summary = getattr(entry, "summary", "") or ""
-                    summary_text = remove_html_tags(raw_summary).lower()
+                    summary_text = clean_summary(raw_summary, markdown=False).lower()
                     has_keyword_in_summary = any(keyword.lower() in summary_text for keyword in highlight_keywords)
                 
                 # 如果标题或摘要（根据scope）包含关键词，使用加粗模板
@@ -1424,11 +1600,7 @@ async def generate_single_messages(feed_data, entries, processor):
             # 检查模板是否需要summary字段
             if "{summary}" in selected_template:
                 raw_summary = getattr(entry, "summary", "") or ""
-                cleaned_summary = remove_html_tags(raw_summary)
-                cleaned_summary = cleaned_summary.replace('.', '.\u200c')
-                cleaned_summary = prevent_telegram_commands(cleaned_summary)  # ✅ 新增
-                safe_summary = escape(cleaned_summary)
-                format_kwargs["summary"] = safe_summary
+                format_kwargs["summary"] = clean_summary(raw_summary, markdown=True)
             
             # 使用选择的模板生成消息
             message_content = selected_template.format(**format_kwargs)
