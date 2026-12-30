@@ -24,7 +24,7 @@ RSS_GROUPS = [ # RSS 组配置列表
         ],
         "group_key": "RSS_FEEDS",
         "interval": 1795,      # 60分钟 
-        "batch_send_interval": 10199,   # 4小时批量推送
+        "batch_send_interval": 14399,   # 4小时批量推送
         "send_separately": False,  # 新增：设置为True时，每条消息单独发送
         "bot_token": os.getenv("RSS_TWO"),    # Telegram Bot Token
         "processor": {
@@ -126,6 +126,7 @@ RSS_GROUPS = [ # RSS 组配置列表
       #      'https://rsshub.app/telegram/channel/tnews365', # 竹新社
       #      'https://www.v2ex.com/index.xml',  # V2EX
           #  'https://sb.sb/rss.xml',
+            'https://club.fnnas.com/forum.php?mod=rss&fid=4&auth=0', #fnnas
             'https://www.52pojie.cn/forum.php?mod=rss',  # 吾爱破解
         ],
         "group_key": "TOURTH_RSS_FEEDS",
@@ -144,6 +145,7 @@ RSS_GROUPS = [ # RSS 组配置列表
         "name": "tg",
         "urls": [
             'https://rsshub.app/telegram/channel/shareAliyun', # 阿里云盘资源分享
+
          #   'https://rsshub.app/telegram/channel/cosfulimax', 
           #  'https://rsshub.app/telegram/channel/dianying4K', 
           #  'https://rsshub.app/telegram/channel/netcupoffical',  #netcpu
@@ -152,7 +154,7 @@ RSS_GROUPS = [ # RSS 组配置列表
         ],
         "group_key": "ZONGHE_RSS_FEEDS",
         "interval": 3590,       # 60分钟
-        "batch_send_interval": 21590,   # 批量推送
+        "batch_send_interval": 42999,   # 批量推送
         "history_days": 90,     # 新增，保留300天
         "bot_token": os.getenv("RSS_ZONGHE"),  #   Telegram Bot Token
         "processor": {
@@ -183,7 +185,7 @@ RSS_GROUPS = [ # RSS 组配置列表
         ],
         "group_key": "FIFTH_RSSSA_FEEDS",
         "interval": 3590,    # 1小时
-        "batch_send_interval": 17990,   # 批量推送    
+        "batch_send_interval": 42999,   # 批量推送    
         "bot_token": os.getenv("RRSS_LINDA"),  # Telegram Bot Token
         "processor": {
             "header_template": "📢 _{source}_\n",  # 新增标题模板 ★
@@ -198,10 +200,7 @@ RSS_GROUPS = [ # RSS 组配置列表
     {
         "name": "技术论坛",
         "urls": [
-            'https://rss.nodeseek.com',
-
-            'https://club.fnnas.com/forum.php?mod=rss&fid=4&auth=0',
-            
+            'https://rss.nodeseek.com',        
             
         ],
         "group_key": "FIFTH_RSS_RSS_SAN", 
@@ -220,12 +219,12 @@ RSS_GROUPS = [ # RSS 组配置列表
                 "enable": True,    # 过滤开关     False: 关闭 / True: 开启
                 "mode": "allow",    # allow模式：包含关键词才发送 / block模式：包含关键词不发送
                 "scope": "title",   # 检查范围：title/all (只检查标题或标题+摘要)
-                "keywords": ["免", "黑", "年", "bug", "github", "闪", "cc", "cloudcone", "脚本", "jp", "rn", "hk", "sg", "wawo"]
+                "keywords": ["免", "黑", "年", "bug", "github", "闪", "cc", "cloudcone", "脚本", "jp", "rn", "hk", "sg", "v6vps", "wawo"]
             },
             "highlight": {
                 "enable": False,     # 过滤开关     False: 关闭 / True: 开启
                 "scope": "title",   # 检查范围：title/all (只检查标题或标题+摘要)
-                "keywords": ["免", "黑", "年", "bug", "github", "闪", "cc", "cloudcone", "脚本", "jp", "rn", "hk", "sg", "wawo"]
+                "keywords": ["免", "黑", "年", "bug", "github", "闪", "cc", "cloudcone", "脚本", "jp", "rn", "hk", "sg", "v6vps", "wawo"]
                 ,
                 "use_template": "highlight"  # 指定使用哪个模板
             },
@@ -399,6 +398,7 @@ RSS_GROUPS = [ # RSS 组配置列表
     {
         "name": "qq",
         "urls": [
+            'https://rsshub.app/telegram/channel/vps_track_share', # VPS资源分享
          #   'https://rsshub.app/telegram/channel/shareAliyun', # 阿里云盘资源分享
          #   'https://rsshub.app/telegram/channel/cosfulimax', 
           #  'https://penggan0-pg.hf.space/',  #个人
@@ -407,12 +407,30 @@ RSS_GROUPS = [ # RSS 组配置列表
 
         ],
         "group_key": "ZONGHE_RSSTT_FEEDS",
-        "interval": 36666,       # 600分钟
+        "interval": 299,       # 600分钟
      #   "batch_send_interval": 21590,   # 批量推送
         "bot_token": os.getenv("RSS_ZONGHE"),  #   Telegram Bot Token
         "processor": {
             "header_template": "📢 _{source}_\n",  # 新增标题模板 ★
-            "template": "[{subject}]({url})",
+            "templates": {  # 改为 templates（复数），支持多种模板
+          #      "normal": "{subject}\n[more]({url})",  # 普通模板
+                "normal": "*{subject}*\n[more]({url})",  # 普通模板
+                "highlight": "*{subject}*\n[more]({url})"  # 加粗模板
+            },
+            "filter": {
+                "enable": True,     # 过滤开关     False: 关闭 / True: 开启
+                "mode": "allow",    # allow模式：包含关键词才发送 / block模式：包含关键词不发送
+                "scope": "title",   # 检查范围：title/all (只检查标题或标题+摘要)
+                "keywords": ["Annually", "1 CNY", "2 CNY", "3 CNY", "$1 USD", "$0.5 USD", "wawo"] 
+            },  
+            "highlight": {
+                "enable": False,
+                "scope": "title",  # 检查范围：title/all (只检查标题或标题+摘要)
+                "keywords": ["Annually", "1 CNY", "2 CNY", "3 CNY", "$1 USD", "$0.5 USD", "wawo"] 
+                  ,
+                "use_template": "highlight"  # 指定使用哪个模板
+            },
+    
             "preview": False,            # 禁止预览
             "show_count": False          #计数
         }
