@@ -1,4 +1,4 @@
-# pip install beautifulsoup4 html5lib requests pdfplumber python-dotenv python-telegram-bot
+# "$HOME/rss/rss_venv/bin/python" -m pip install html5lib beautifulsoup4 requests pdfplumber python-dotenv python-telegram-bot alibabacloud_alimt20181012 alibabacloud_tea_openapi
 import re
 import imaplib
 import email
@@ -22,9 +22,10 @@ import requests
 from alibabacloud_alimt20181012.client import Client as AlimtClient
 from alibabacloud_alimt20181012 import models as alimt_models
 from alibabacloud_tea_openapi import models as open_api_models
+from bs4.element import NavigableString
 
 # PDF 解析白名单：主题含以下任一关键词才解析 PDF
-PDF_SUBJECT_KEYWORDS = ['账单', '信用卡']
+PDF_SUBJECT_KEYWORDS = ['账单', '中国银行', '建设银行', '工商银行', '信用卡']
 # ============ 路径 ============
 BASE_DIR = Path(__file__).parent.absolute()
 LOG_FILE = BASE_DIR / "mail.log"
@@ -53,6 +54,13 @@ DEEPL_API_URL = os.getenv('DEEPL_API_URL', 'https://api-free.deepl.com/v2/transl
 
 VERBOSE_LOG = True   # ★ 默认开启，不再从 .env 读
 #VERBOSE_LOG = False   # 默认关闭调试输出
+
+EMAIL_RE = re.compile(
+    r"(?<![A-Za-z0-9_.+-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+"
+    r"(?![A-Za-z0-9_.-])"
+)
 
 # ============ 日志 ============
 # ---- 终端 handler：所有级别都显示 ----
@@ -461,7 +469,7 @@ class EmailToTelegram:
                     f"[{stage}] ⚠️ <{tag}> 不配对: 开={opens} 闭={closes}"
                 )
 
-    def remove_long_urls(self, html, max_url_length=300):
+    def remove_long_urls(self, html, max_url_length=1500):
         """
         移除 HTML 里的超长 URL：
         - <a href="超长URL">文本</a> → 只保留文本
@@ -1135,137 +1143,40 @@ class EmailToTelegram:
         if not html or not ENABLE_TRANSLATION:
             return html
 
-        # ============ 1. 保护不该翻译的内容 ============
-        placeholders = {}
-        counter = [0]
+        soup = BeautifulSoup(html, 'html5lib')
 
-        def protect(m):
-            key = f"ZXQPH{counter[0]}ZXQ"
-            placeholders[key] = m.group(0)
-            counter[0] += 1
-            return f"<code>{key}</code>"
+        # 只翻译普通文本节点，不把标签和属性交给翻译服务
+        for text_node in soup.find_all(string=True):
+            original = str(text_node)
 
-        # ===== 1.0 HTML 实体（放最前） =====
-        html = re.sub(r'&(?:[a-zA-Z]+|#\d+|#x[0-9a-fA-F]+);', protect, html)
+            if not original.strip():
+                continue
 
-        # ===== 1.1 绝对可靠：URL / 邮箱 / ID =====
-        html = re.sub(r'(?<!["\'=])https?://[^\s<>"\']+', protect, html)
-        html = re.sub(r'\b[\w.+-]+@[\w-]+\.[\w.-]+\b', protect, html)
-        html = re.sub(r'\bCVE-\d{4}-\d{4,}\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bGHSA-[\w-]+\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b', protect, html)
-        html = re.sub(r'\b[a-f0-9]{64}\b', protect, html)
-        html = re.sub(r'\b[a-f0-9]{40}\b', protect, html)
-        html = re.sub(r'\b[a-f0-9]{32}\b', protect, html)
-        html = re.sub(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b',
-                      protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\b0x[0-9a-fA-F]+\b', protect, html)
+            parent = text_node.parent
+            if parent and parent.name in {'code', 'pre', 'a'}:
+                continue
 
-        # ===== 1.2 包坐标（先于 owner/repo） =====
-        html = re.sub(r'@[\w.-]+/[\w.-]+', protect, html)
-        html = re.sub(r'\b[\w-]+:[\w.-]+:[\w.-]+\b', protect, html)
-        html = re.sub(r'\b[\w.-]+\.[\w-]+::[\w.-]+', protect, html)
+            if self.is_chinese(original):
+                continue
 
-        # ===== 1.3 常见"高可靠"文件名 =====
-        html = re.sub(r'\bSHA256SUMS(?:\.asc)?\b', protect, html)
-        html = re.sub(r'\bCHECKSUMS?\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bCHANGELOG(?:\.md)?\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bREADME(?:\.md)?\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bLICENSE\b', protect, html)
-        html = re.sub(r'\bDockerfile\b', protect, html)
-        html = re.sub(r'\bdocker-compose\.ya?ml\b', protect, html, flags=re.IGNORECASE)
-        html = re.sub(r'\bMakefile\b', protect, html)
-        html = re.sub(r'\bpackage\.json\b', protect, html)
-        html = re.sub(r'\brequirements\.txt\b', protect, html)
-        html = re.sub(r'\bpyproject\.toml\b', protect, html)
-        html = re.sub(r'\bCargo\.toml\b', protect, html)
-        html = re.sub(r'\bgo\.mod\b', protect, html)
-        html = re.sub(r'\bpom\.xml\b', protect, html)
-        html = re.sub(r'\bbuild\.gradle(?:\.kts)?\b', protect, html)
+            translated = self.translate(original)
+            if translated and translated != original:
+                text_node.replace_with(translated)
 
-        # ===== 1.4 owner/repo =====
-        html = re.sub(r'(?<=[\s>])[\w.-]+/[\w.-]+(?=[\s<])', protect, html)
+        # 翻译后统一修复链接转义
+        for tag in soup.find_all('a', href=True):
+            href = tag['href']
 
-        # ===== 1.5 文件名（带空格 → 普通） =====
-        html = re.sub(
-            r'\b[\w][\w.-]*\s+[A-Z][\w.-]*\.(?:exe|msi|dmg|pkg|rpm|deb|zip|tar\.gz|tgz|AppImage|snap|apk|7z|xz|bz2)\b',
-            protect, html, flags=re.IGNORECASE
-        )
-        html = re.sub(
-            r'\b[\w][\w.-]*\.(?:'
-            r'exe|msi|dmg|pkg|rpm|deb|zip|tar\.gz|tgz|tar|AppImage|snap|apk|7z|xz|bz2|gz|zst'
-            r'|txt|json|ya?ml|toml|ini|cfg|conf|log|md|rst'
-            r'|py|pyi|js|mjs|cjs|ts|tsx|jsx|vue|svelte'
-            r'|go|rs|rb|php|java|kt|kts|scala|swift|c|cc|cpp|cxx|h|hpp|hxx|cs'
-            r'|sh|bash|zsh|fish|ps1|bat|cmd'
-            r'|sql|db|sqlite|sqlite3'
-            r'|png|jpe?g|gif|webp|svg|ico|bmp|tiff?'
-            r'|mp3|mp4|mov|avi|mkv|wav|flac|ogg|webm'
-            r'|pdf|docx?|xlsx?|pptx?'
-            r'|pem|crt|cer|key|pub|asc|sig|gpg'
-            r')\b',
-            protect, html, flags=re.IGNORECASE
-        )
+            while '&amp;' in href:
+                href = href.replace('&amp;', '&')
 
-        # ===== 1.6 版本号 =====
-        html = re.sub(r'\bv\d+\.\d+\.\d+(?:[-+][\w.-]+)?\b', protect, html)
-        html = re.sub(r'\b\d+\.\d+\.\d+(?:[-+][\w.-]+)?\b', protect, html)
+            href = href.replace('&', '&amp;')
+            tag['href'] = href
 
-        # ===== 1.7 commit hash =====
-        html = re.sub(r'\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b', protect, html)
+        if soup.body:
+            return ''.join(str(child) for child in soup.body.children)
 
-        # ===== 1.8 环境变量（必须含下划线，避免误伤 OK/AI/API） =====
-        html = re.sub(r'\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b', protect, html)
-
-        # ===== 1.9 路径 =====
-        html = re.sub(r'(?<![\w:/])/(?:[\w.-]+/)+[\w.-]*', protect, html)
-        html = re.sub(r'\b[a-zA-Z]:\\[^\s<>"\']+', protect, html)
-        html = re.sub(r'\b(?:\.\.?/)(?:[\w.-]+/)*[\w.-]+', protect, html)
-
-        # ===== 1.10 命令行片段（★ 已修复，只匹配命令风格） =====
-        html = re.sub(r'\$ [a-zA-Z][\w./-]*(?:\s+-{1,2}[\w-]+)*', protect, html)
-
-        # ===== 1.11 翻译破坏字符（★ 已去掉 < > 和反引号） =====
-     #   html = re.sub(r"[;_\\$|]", protect, html)
-
-        # ============ 2. 保护换行 ============
-        html = html.replace('\n\n', '<code>ZXQNL2ZXQ</code>')
-        html = html.replace('\n', '<code>ZXQNL1ZXQ</code>')
-
-        # ============ 3. 简化 clean_text ============
-        def clean_text(t):
-            return re.sub(r'-{2,}', '-', t)
-
-        segments = self.split_html_segments(html)
-        result = []
-        for typ, content in segments:
-            if typ == 'tag':
-                result.append(content)
-            else:
-                result.append(clean_text(content))
-        html = ''.join(result)
-
-        # ============ 4. 翻译 ============
-        translated = self.translate(html)
-
-        # ============ 5. 还原占位符（保持原样） ============
-        for key, val in placeholders.items():
-            translated = translated.replace(f"<code>{key}</code>", val)
-            translated = translated.replace(key, val)
-            # 兜底：翻译引擎可能把 <code>ZXQPH0ZXQ</code> 改成 <code="">ZXQPH0ZXQ</code>
-            translated = re.sub(
-                rf'<\s*code\s*[^>]*>\s*{re.escape(key)}\s*<\s*/\s*code\s*>',
-                lambda _m: val,
-                translated
-            )
-
-        # 还原换行
-        translated = translated.replace('<code>ZXQNL2ZXQ</code>', '\n\n')
-        translated = translated.replace('ZXQNL2ZXQ', '\n\n')
-        translated = translated.replace('<code>ZXQNL1ZXQ</code>', '\n')
-        translated = translated.replace('ZXQNL1ZXQ', '\n')
-
-        return translated
+        return str(soup)
     
     def _clean_translate_artifacts(self, text):
         """清理翻译后产生的语言标注括号和 ASS 样式串
@@ -1327,6 +1238,48 @@ class EmailToTelegram:
         text = text.replace('>', '&gt;')
         return text
 
+    def format_email_addresses(self, html):
+        if not html:
+            return html
+
+        soup = BeautifulSoup(html, 'html5lib')
+
+        # 邮件若将邮箱包在链接中，移除链接但保留文字
+        for link in soup.find_all('a'):
+            if EMAIL_RE.search(link.get_text()):
+                link.unwrap()
+
+        for node in list(soup.find_all(string=True)):
+            if node.parent and node.parent.name in {'code', 'pre'}:
+                continue
+
+            text = str(node)
+            matches = list(EMAIL_RE.finditer(text))
+            if not matches:
+                continue
+
+            parts = []
+            last = 0
+            for match in matches:
+                if last < match.start():
+                    parts.append(NavigableString(text[last:match.start()]))
+
+                code = soup.new_tag('code')
+                code.string = match.group()
+                parts.append(code)
+                last = match.end()
+
+            if last < len(text):
+                parts.append(NavigableString(text[last:]))
+
+            for part in parts:
+                node.insert_before(part)
+            node.extract()
+
+        if soup.body:
+            return ''.join(str(child) for child in soup.body.children)
+        return str(soup)
+    
     def build(self, data, msg=None):
         subject = data['subject']
         from_ = data['from']
@@ -1381,9 +1334,10 @@ class EmailToTelegram:
             subject = self._clean_translate_artifacts(subject)
 
             content = self.translate_html(content)
-            content = self._resanitize_href(content)
             content = self._clean_translate_artifacts(content)
 
+        # 正文中的邮箱地址用等宽字体显示，避免被识别为可点击邮箱
+        content = self.format_email_addresses(content)
 
         # 5. 组装
         parts = []
@@ -1400,26 +1354,129 @@ class EmailToTelegram:
 
     # ---------- 发送 ----------
     def split_message(self, text, max_length=3800):
-        """分段发送，按 \n\n 切分"""
-        if len(text) <= max_length:
+        """按换行优先切分 HTML 文本流，并为每段补齐格式标签"""
+        text = re.sub(r'(\n\s*){3,}', '\n\n', text).strip()
+        if not text:
+            return []
+
+        soup = BeautifulSoup(text, 'html5lib')
+        root = soup.body or soup
+        allowed_tags = {'b', 'i', 'u', 's', 'code', 'pre', 'a'}
+
+        # 保存每个可见字符及其所属格式标签
+        stream = []
+        for node in root.find_all(string=True):
+            if not isinstance(node, NavigableString) or node.parent is None:
+                continue
+            if node.__class__.__name__ == 'Comment':
+                continue
+
+            parents = []
+            parent = node.parent
+            while parent is not None and parent is not root:
+                if getattr(parent, 'name', None) in allowed_tags:
+                    href = str(parent.get('href') or '') if parent.name == 'a' else ''
+                    parents.append((parent.name, href))
+                parent = parent.parent
+            parents.reverse()
+
+            for char in str(node):
+                stream.append((char, tuple(parents)))
+
+        if not stream:
             return [text]
-        parts = []
-        while text:
-            if len(text) <= max_length:
-                parts.append(text)
+
+        suffix = '\n\n【消息续接...】'
+        prefix = '【接上条消息】\n'
+        chunks = []
+        start = 0
+
+        while start < len(stream):
+            prefix_length = len(prefix) if chunks else 0
+            remaining = len(stream) - start
+
+            # 剩余内容加前缀可放入一段时，作为最后一段
+            if remaining <= max_length - prefix_length:
+                chunks.append(stream[start:])
                 break
-            pos = text.rfind('\n\n', 0, max_length)
-            if pos == -1:
-                pos = text.rfind('\n', 0, max_length)
-            if pos == -1:
-                pos = text.rfind(' ', 0, max_length)
-            if pos == -1:
-                pos = max_length
-            parts.append(text[:pos])
-            text = text[pos:].lstrip()
-            if text:
-                parts[-1] += "\n\n【消息续接...】"
-                text = "【接上条消息】\n" + text
+
+            # 非最后一段要预留前缀和续接标记
+            available = max_length - prefix_length - len(suffix)
+            if available <= 0:
+                raise ValueError("max_length 太小，无法容纳续接标记")
+
+            end = start + available
+            split_at = -1
+
+            # 优先在双换行后切分
+            for i in range(end - 1, start, -1):
+                if stream[i][0] == '\n' and stream[i - 1][0] == '\n':
+                    split_at = i + 1
+                    break
+
+            # 找不到双换行，再找单换行
+            if split_at == -1:
+                for i in range(end - 1, start, -1):
+                    if stream[i][0] == '\n':
+                        split_at = i + 1
+                        break
+
+            # 换行太靠前或没有换行，就在字符边界切，绝不截断 HTML 标签
+            if split_at == -1 or split_at - start < available * 0.85:
+                split_at = end
+
+            chunks.append(stream[start:split_at])
+            start = split_at
+
+        def escape_text(value):
+            return (
+                value.replace('&', '&amp;')
+                     .replace('<', '&lt;')
+                     .replace('>', '&gt;')
+            )
+
+        def render_chunk(chunk):
+            result = []
+            current_tags = []
+
+            for char, tags in chunk:
+                common = 0
+                while common < len(current_tags) and common < len(tags):
+                    if current_tags[common] != tags[common]:
+                        break
+                    common += 1
+
+                while len(current_tags) > common:
+                    name, _ = current_tags.pop()
+                    result.append(f'</{name}>')
+
+                for name, href in tags[common:]:
+                    if name == 'a' and href:
+                        safe_href = href.replace('&', '&amp;').replace('"', '&quot;')
+                        result.append(f'<a href="{safe_href}">')
+                    else:
+                        result.append(f'<{name}>')
+                    current_tags.append((name, href))
+
+                result.append(escape_text(char))
+
+            while current_tags:
+                name, _ = current_tags.pop()
+                result.append(f'</{name}>')
+
+            return ''.join(result)
+
+        parts = []
+        for i, chunk in enumerate(chunks):
+            part = render_chunk(chunk)
+
+            if i > 0:
+                part = prefix + part
+            if i < len(chunks) - 1:
+                part += suffix
+
+            parts.append(part)
+
         return parts
 
     async def send(self, text):
@@ -1439,18 +1496,36 @@ class EmailToTelegram:
         return success
 
     async def _send_one(self, part, idx, total):
-        """发送单段"""
         vprint("=" * 60)
         vprint(f"📤 发送 {idx}/{total}:")
         vprint(part[:500])
         vprint("=" * 60)
 
         # 兜底：清掉残留的 HTML 注释、空属性标签等 Telegram 不支持的标签
-        part = re.sub(r'<!--.*?-->', '', part, flags=re.DOTALL)      # 删注释
-        part = re.sub(r'<\s*code\s+[^>]*>', '<code>', part)          # <code ...> → <code>
-        part = re.sub(r'<\s*code\s*>\s*<\s*/\s*code\s*>', '', part)  # 删空 <code></code>
+        part = re.sub(r'<!--.*?-->', '', part, flags=re.DOTALL)
+        part = re.sub(r'<\s*code\s+[^>]*>', '<code>', part)
+        part = re.sub(r'<\s*code\s*>\s*<\s*/\s*code\s*>', '', part)
 
-        # 清理后再检查（日志反映真实发送内容）
+        # ★ 在这里保护 @ 和 #
+        soup = BeautifulSoup(part, 'html5lib')
+        for text_node in soup.find_all(string=True):
+            if not text_node.strip():
+                continue
+            if text_node.parent and text_node.parent.name in {'a', 'code', 'pre'}:
+                continue
+            text_node.replace_with(
+                NavigableString(
+                    str(text_node)
+                    .replace('@', '\uFF20')
+                    .replace('#', '\uFF03')
+                )
+            )
+
+        if soup.body:
+            part = ''.join(str(child) for child in soup.body.children)
+        else:
+            part = str(soup)
+
         self._debug_escape(part, f"发送前 {idx}/{total}")
 
         try:
