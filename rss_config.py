@@ -218,12 +218,12 @@ RSS_GROUPS = [ # RSS 组配置列表
             "filter": {
                 "enable": True,    # 过滤开关     False: 关闭 / True: 开启
                 "mode": "allow",    # allow模式：包含关键词才发送 / block模式：包含关键词不发送
-                "scope": "title",   # 检查范围：title/all (只检查标题或标题+摘要)
+                "scope": "all",   # 检查范围：title/all (只检查标题或标题+摘要)
                 "keywords": ["免", "黑", "年", "bug", "github", "闪", "cc", "cloudcone", "脚本", "jp", "rn", "hk", "sg", "v6vps", "wawo"]
             },
             "highlight": {
                 "enable": False,     # 过滤开关     False: 关闭 / True: 开启
-                "scope": "title",   # 检查范围：title/all (只检查标题或标题+摘要)
+                "scope": "all",   # 检查范围：title/all (只检查标题或标题+摘要)
                 "keywords": ["免", "黑", "年", "bug", "github", "闪", "cc", "cloudcone", "脚本", "jp", "rn", "hk", "sg", "v6vps", "wawo"]
                 ,
                 "use_template": "highlight"  # 指定使用哪个模板
@@ -420,12 +420,12 @@ RSS_GROUPS = [ # RSS 组配置列表
             "filter": {
                 "enable": True,     # 过滤开关     False: 关闭 / True: 开启
                 "mode": "allow",    # allow模式：包含关键词才发送 / block模式：包含关键词不发送
-                "scope": "title",   # 检查范围：title/all (只检查标题或标题+摘要)
+                "scope": "all",   # 检查范围：title/all (只检查标题或标题+摘要)
                 "keywords": ["Annually", "1 CNY", "2 CNY", "3 CNY", "$1 USD", "$0.5 USD", "wawo"] 
             },  
             "highlight": {
                 "enable": False,
-                "scope": "title",  # 检查范围：title/all (只检查标题或标题+摘要)
+                "scope": "all",  # 检查范围：title/all (只检查标题或标题+摘要)
                 "keywords": ["Annually", "1 CNY", "2 CNY", "3 CNY", "$1 USD", "$0.5 USD", "wawo"] 
                   ,
                 "use_template": "highlight"  # 指定使用哪个模板
