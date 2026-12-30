@@ -52,7 +52,7 @@ RSS_GROUPS = [ # RSS 组配置列表
         "processor": {
             "translate": False,       #翻译 False: 关闭 / True: 开启
             "header_template": "📢 _{source}_\n",  # 新增标题模板 ★
-            "template": "*{subject}*\n[more]({url})",
+            "template": "*{subject}*\n[more]({url})",  #摘要：\n{summary}
             "preview": False,         # 禁止预览
             "show_count": False        # ✅新增
         }
