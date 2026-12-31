@@ -407,15 +407,15 @@ RSS_GROUPS = [ # RSS 组配置列表
 
         ],
         "group_key": "ZONGHE_RSSTT_FEEDS",
-        "interval": 299,       # 600分钟
+        "interval": 291,       # 5分钟
      #   "batch_send_interval": 21590,   # 批量推送
         "bot_token": os.getenv("RSS_ZONGHE"),  #   Telegram Bot Token
         "processor": {
             "header_template": "📢 _{source}_\n",  # 新增标题模板 ★
             "templates": {  # 改为 templates（复数），支持多种模板
           #      "normal": "{subject}\n[more]({url})",  # 普通模板
-                "normal": "*{subject}*\n{summary}\n[more]({url})",  # 普通模板
-                "highlight": "*{subject}*\n{summary}\n[more]({url})"  # 加粗模板
+                "normal": "[{subject}]({url})\n{summary}" ,  # 普通模板
+                "highlight": "[{subject}]({url})\n{summary}"  # 加粗模板
             },
             "filter": {
                 "enable": True,     # 过滤开关     False: 关闭 / True: 开启
