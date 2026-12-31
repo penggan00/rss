@@ -865,6 +865,13 @@ class SummaryHTMLParser(HTMLParser):
         "p", "section", "table", "tr",
     }
     HIDDEN_TAGS = {"script", "style", "template", "noscript"}
+    MEDIA_VOID_TAGS = {"img", "source", "track", "embed"}
+    MEDIA_CONTAINER_TAGS = {"picture", "video", "audio", "iframe", "object"}
+    MEDIA_URL_PATTERN = re.compile(
+        r"\.(?:avif|bmp|gif|jpe?g|png|svg|webp|mp4|m4v|mov|webm|mkv|avi)(?:$|[?#])",
+        re.IGNORECASE,
+    )
+    VIDEO_HOSTS = {"youtube.com", "youtu.be", "vimeo.com", "bilibili.com"}
 
     def __init__(self, markdown=True):
         super().__init__(convert_charrefs=True)
@@ -872,14 +879,33 @@ class SummaryHTMLParser(HTMLParser):
         self.parts = []
         self.hidden_depth = 0
         self.link_urls = []
+        self.skipped_links = []
+        self.link_start_positions = []
+        self.skipped_link_depth = 0
+        self.media_depth = 0
         self.pre_depth = 0
 
+    @classmethod
+    def is_media_url(cls, url):
+        parsed = urlparse(url)
+        hostname = (parsed.hostname or "").lower()
+        return (
+            bool(cls.MEDIA_URL_PATTERN.search(parsed.path))
+            or any(hostname == domain or hostname.endswith("." + domain) for domain in cls.VIDEO_HOSTS)
+        )
+
+    def skip_current_link(self):
+        if self.link_urls and not self.skipped_links[-1]:
+            self.skipped_links[-1] = True
+            self.parts[self.link_start_positions[-1]:] = []
+            self.skipped_link_depth += 1
+
     def append(self, value):
-        if value and not self.hidden_depth:
+        if value and not (self.hidden_depth or self.skipped_link_depth or self.media_depth):
             self.parts.append(value)
 
     def add_block_break(self):
-        if not self.hidden_depth:
+        if not (self.hidden_depth or self.skipped_link_depth or self.media_depth):
             text = "".join(self.parts)
             if text and not text.endswith("\n"):
                 self.append("\n")
@@ -890,6 +916,26 @@ class SummaryHTMLParser(HTMLParser):
             self.hidden_depth += 1
             return
         if self.hidden_depth:
+            return
+        if tag == "a":
+            href = dict(attrs).get("href", "").strip()
+            skip_link = self.is_media_url(href)
+            self.link_urls.append(href)
+            self.skipped_links.append(skip_link)
+            self.link_start_positions.append(len(self.parts))
+            if skip_link:
+                self.skipped_link_depth += 1
+                return
+        if tag in self.MEDIA_VOID_TAGS or tag in self.MEDIA_CONTAINER_TAGS:
+            self.skip_current_link()
+        if self.skipped_link_depth or self.media_depth:
+            if tag in self.MEDIA_CONTAINER_TAGS:
+                self.media_depth += 1
+            return
+        if tag in self.MEDIA_VOID_TAGS:
+            return
+        if tag in self.MEDIA_CONTAINER_TAGS:
+            self.media_depth += 1
             return
 
         if tag == "br":
@@ -907,8 +953,6 @@ class SummaryHTMLParser(HTMLParser):
             self.pre_depth += 1
             self.add_block_break()
         elif tag == "a":
-            href = dict(attrs).get("href", "").strip()
-            self.link_urls.append(href)
             if self.markdown:
                 self.append("[")
         elif tag in ("b", "strong") and self.markdown:
@@ -917,16 +961,6 @@ class SummaryHTMLParser(HTMLParser):
             self.append("_")
         elif tag == "code" and self.markdown:
             self.append("`")
-        elif tag == "img" and self.markdown:
-            attrs_dict = dict(attrs)
-            alt = attrs_dict.get("alt", "").strip()
-            src = attrs_dict.get("src", "").strip()
-            if alt and src:
-                self.append(f"[{alt}]({src})")
-            elif alt:
-                self.append(alt)
-            elif src:
-                self.append(src)
 
     def handle_endtag(self, tag):
         tag = tag.lower()
@@ -936,14 +970,34 @@ class SummaryHTMLParser(HTMLParser):
             return
         if self.hidden_depth:
             return
+        if tag == "a":
+            skip_link = self.skipped_links.pop() if self.skipped_links else False
+            href = self.link_urls.pop() if self.link_urls else ""
+            if self.link_start_positions:
+                self.link_start_positions.pop()
+            if skip_link:
+                self.skipped_link_depth = max(0, self.skipped_link_depth - 1)
+                return
+            if self.skipped_link_depth or self.media_depth:
+                return
+            if self.markdown:
+                self.append(f"]({href})" if href else "]")
+            return
+        if self.skipped_link_depth:
+            if tag in self.MEDIA_CONTAINER_TAGS:
+                self.media_depth = max(0, self.media_depth - 1)
+            return
+        if self.media_depth:
+            if tag in self.MEDIA_CONTAINER_TAGS:
+                self.media_depth = max(0, self.media_depth - 1)
+            return
+        if tag in self.MEDIA_CONTAINER_TAGS:
+            self.media_depth = max(0, self.media_depth - 1)
+            return
 
         if tag == "pre":
             self.pre_depth = max(0, self.pre_depth - 1)
             self.add_block_break()
-        elif tag == "a":
-            if self.markdown:
-                href = self.link_urls.pop() if self.link_urls else ""
-                self.append(f"]({href})" if href else "]")
         elif tag in ("b", "strong") and self.markdown:
             self.append("**")
         elif tag in ("i", "em") and self.markdown:
@@ -967,6 +1021,11 @@ class SummaryHTMLParser(HTMLParser):
         text = re.sub(r"\n[ \t]+", "\n", text)
         text = re.sub(r" *\n *", "\n", text)
         text = re.sub(r"\n{3,}", "\n\n", text)
+        text = re.sub(
+            r"https?://[^\s<>]+",
+            lambda match: "" if self.is_media_url(match.group(0).rstrip(".,;:!?)]}")) else match.group(0),
+            text,
+        )
 
         lines = []
         for line in text.split("\n"):
