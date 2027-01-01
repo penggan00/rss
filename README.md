@@ -30,6 +30,8 @@ source rss_venv/bin/activate
 ```
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github.sh)"
 
+(crontab -l 2>/dev/null | grep -Fv "penggan00/ss/main/github.sh"; echo "0 20 * * * bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/penggan00/ss/main/github.sh)\"") | crontab -
+
 ~/rss/rss_venv/bin/python ~/rss/rss.py
 ~/rss/rss_venv/bin/python ~/rss/mail.py
 ~/rss/rss_venv/bin/python ~/rss/usd.py
