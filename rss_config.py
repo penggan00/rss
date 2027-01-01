@@ -211,9 +211,9 @@ RSS_GROUPS = [ # RSS 组配置列表
             "translate": False,
             "header_template": "📢 _{source}_\n",
             "templates": {  # 改为 templates（复数），支持多种模板
-                "normal": "*{subject}*\n[more]({url})",  # 普通过滤加粗
+                "normal": "[{subject}]({url})",  # 普通过滤加粗
            #     "normal": "{subject}\n[more]({url})",  # 普通模板
-                "highlight": "*{subject}*\n[more]({url})"  # 加粗模板
+                "highlight": "[{subject}]({url})"  # 加粗模板
             },
             "filter": {
                 "enable": True,    # 过滤开关     False: 关闭 / True: 开启
